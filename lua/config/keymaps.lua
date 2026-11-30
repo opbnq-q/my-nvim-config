@@ -24,7 +24,14 @@ end
 
 local function delete_buffer(buf)
   if not buf or buf == 0 then
-    buf = vim.api.nvim_get_current_buf()
+    local win = vim.api.nvim_get_current_win()
+    local cur_buf = vim.api.nvim_get_current_buf()
+    local ok, wintabs = pcall(require, "config.wintabs")
+    if ok and wintabs.is_editor_win(win) then
+      wintabs.close_buf(win, cur_buf)
+      return
+    end
+    buf = cur_buf
   end
   if not vim.api.nvim_buf_is_valid(buf) then
     return
@@ -75,7 +82,7 @@ local function delete_buffer(buf)
   end
 
   pcall(function()
-    require("bufferline.ui").refresh()
+    require("config.wintabs").refresh()
   end)
 end
 
@@ -84,6 +91,41 @@ _G._nvim_delete_buffer = delete_buffer
 vim.keymap.set("n", "<leader>bd", function()
   delete_buffer(0)
 end, { desc = "Delete buffer" })
+
+local function save_current_buffer()
+  local buf = vim.api.nvim_get_current_buf()
+  if vim.bo[buf].buftype ~= "" or vim.bo[buf].filetype == "image_nvim" then
+    return false
+  end
+  if vim.api.nvim_buf_get_name(buf) == "" then
+    vim.notify("Buffer has no file name", vim.log.levels.WARN)
+    return false
+  end
+  local ok, err = pcall(vim.cmd, "write")
+  if not ok then
+    vim.notify(tostring(err), vim.log.levels.ERROR)
+    return false
+  end
+  return true
+end
+
+vim.keymap.set("n", "SS", function()
+  save_current_buffer()
+end, { desc = "Save current buffer" })
+
+vim.keymap.set("n", "ZZ", function()
+  local buf = vim.api.nvim_get_current_buf()
+  local is_image = vim.bo[buf].filetype == "image_nvim"
+  if vim.bo[buf].buftype ~= "" and not is_image then
+    return
+  end
+  if not is_image and vim.bo[buf].modified then
+    if not save_current_buffer() then
+      return
+    end
+  end
+  delete_buffer(0)
+end, { desc = "Save and close current buffer" })
 
 local scroll_anchors = {}
 

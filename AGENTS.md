@@ -14,11 +14,10 @@
   - Тема `tokyonight-night`, `lazy = false`, `priority = 1000`.
   - Прозрачный фон (`transparent = true`, `styles.sidebars = "transparent"`, `styles.floats = "transparent"`).
   - `on_highlights`: `DiagnosticUnnecessary` привязана к `Normal`; `NeoTreeFloatBorder`, `NeoTreeFloatTitle`, `NeoTreeTitleBar` используют `c.blue`, прозрачный фон и `bold = true`.
-- **`akinsho/bufferline.nvim`** (`lua/plugins/ui.lua`):
-  - Зависимость `nvim-tree/nvim-web-devicons`, `event = "VeryLazy"`.
-  - Хоткеи: `<S-h>` (`BufferLineCyclePrev`), `<S-l>` (`BufferLineCycleNext`).
-  - `custom_filter` скрывает пустые неизменённые безымянные буферы (`[No Name]`).
-  - Настроен `offsets` для боковой панели `neo-tree` (`"File Explorer"`).
+- **Независимые вкладки сплитов** (`lua/config/wintabs.lua`) + **`nvim-tree/nvim-web-devicons`** (`lua/plugins/ui.lua`):
+  - В каждом редакторском окне (включая `:vsp` / `:sp`) своя строка вкладок в `winbar`, глобальный `showtabline = 0`.
+  - Новый сплит (`:vsp` / `:sp`) открывает только текущий (или переданный) файл, а дальнейшие открытия, переключения (`<S-h>`, `<S-l>`, `<Tab>`, `<S-Tab>`, клик) и закрытия (`×`, `<leader>bd`) происходят независимо внутри окна.
+  - Пустые неизменённые безымянные буферы (`[No Name]`) скрываются, совпадающие имена файлов дополняются минимальным общим путём (`dir/CMakeLists.txt`).
 - **`nvim-neo-tree/neo-tree.nvim`** (`lua/plugins/ui.lua`, ветка `v3.x`):
   - `lazy = false`, зависимости: `plenary.nvim`, `nvim-web-devicons`, `nui.nvim`.
   - Хоткеи: `<leader>e` (`Neotree toggle`), `<leader>bl` (`Neotree toggle buffers right`).
@@ -62,7 +61,7 @@
 
 ```text
 ~/.config/nvim/
-├── init.lua                    # Точка входа: options -> keymaps -> autocmds -> lazy -> helpdesk -> terminal -> updater
+├── init.lua                    # Точка входа: options -> keymaps -> autocmds -> lazy -> helpdesk -> terminal -> wintabs -> updater
 ├── install.sh                  # Кроссплатформенный цветной установщик с анимациями и очисткой
 ├── lazy-lock.json              # Зафиксированные ревизии плагинов
 ├── AGENTS.md                   # Инструкция и регламент работы для агентов
@@ -83,10 +82,11 @@
     │   ├── lazy.lua            # Bootstrap lazy.nvim и импорт lua/plugins
     │   ├── helpdesk.lua        # Интерактивный readonly-просмотрщик книги helpdesk
     │   ├── terminal.lua        # Группа вкладок терминалов с кликабельными кнопками
+    │   ├── wintabs.lua         # Независимая панель вкладок (winbar) для каждого сплита редактора
     │   └── updater.lua         # Команда :Update / :update (переустановка из Git)
     └── plugins/
         ├── colorscheme.lua     # tokyonight.nvim
-        ├── ui.lua              # bufferline.nvim, neo-tree.nvim
+        ├── ui.lua              # nvim-web-devicons, neo-tree.nvim
         ├── treesitter.lua      # nvim-treesitter
         ├── lsp.lua             # mason, mason-lspconfig, nvim-lspconfig
         ├── completion.lua      # blink.cmp
