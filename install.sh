@@ -3,6 +3,146 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TARGET_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/nvim"
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/nvim"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/nvim"
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/nvim"
+REPO_URL="https://github.com/opbnq-q/my-nvim-config"
+
+MODE_REINSTALL=0
+MODE_CLEAN=0
+MODE_YES=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --reinstall)
+      MODE_REINSTALL=1
+      MODE_YES=1
+      ;;
+    --clean)
+      MODE_CLEAN=1
+      MODE_YES=1
+      ;;
+    -y|--yes)
+      MODE_YES=1
+      ;;
+    -h|--help)
+      cat <<EOF
+Usage: ./install.sh [OPTIONS]
+  -y, --yes       Non-interactive mode (keep existing data, overwrite/link config)
+  --clean         Remove old config/data/state/cache before installing
+  --reinstall     Reinstall config cleanly (used by :Update inside Neovim)
+EOF
+      exit 0
+      ;;
+  esac
+done
+
+if [[ -t 1 ]]; then
+  C_RESET=$'\033[0m'
+  C_BOLD=$'\033[1m'
+  C_DIM=$'\033[2m'
+  C_RED=$'\033[38;5;203m'
+  C_GREEN=$'\033[38;5;114m'
+  C_YELLOW=$'\033[38;5;221m'
+  C_BLUE=$'\033[38;5;111m'
+  C_PURPLE=$'\033[38;5;176m'
+  C_CYAN=$'\033[38;5;117m'
+else
+  C_RESET="" C_BOLD="" C_DIM="" C_RED="" C_GREEN="" C_YELLOW="" C_BLUE="" C_PURPLE="" C_CYAN=""
+fi
+
+SPINNER_PID=""
+
+cleanup() {
+  if [[ -n "${SPINNER_PID:-}" ]]; then
+    kill "$SPINNER_PID" >/dev/null 2>&1 || true
+    wait "$SPINNER_PID" 2>/dev/null || true
+    SPINNER_PID=""
+  fi
+  if [[ -t 1 ]]; then
+    printf "\033[?25h%s\n" "$C_RESET"
+  fi
+}
+trap cleanup EXIT INT TERM
+
+print_banner() {
+  printf "%s" "$C_PURPLE$C_BOLD"
+  cat <<'EOF'
+  _   _                 _           ____       _               
+ | \ | | ___  _____   _(_)_ __ ___ / ___|  ___| |_ _   _ _ __  
+ |  \| |/ _ \/ _ \ \ / / | '_ ` _ \\___ \ / _ \ __| | | | '_ \ 
+ | |\  |  __/ (_) \ V /| | | | | | |___) |  __/ |_| |_| | |_) |
+ |_| \_|\___|\___/ \_/ |_|_| |_| |_|____/ \___|\__|\__,_| .__/ 
+                                                        |_|    
+EOF
+  printf "%s\n" "$C_CYAN  Neovim 0.12+ Config Installer  $C_DIM|  $REPO_URL$C_RESET"
+  printf "\n"
+}
+
+progress_bar() {
+  local step="$1"
+  local total="$2"
+  local label="$3"
+  local width=26
+  local filled=$((step * width / total))
+  local empty=$((width - filled))
+  local pct=$((step * 100 / total))
+  local bar_fill=""
+  local bar_empty=""
+  local i
+  for ((i = 0; i < filled; i++)); do bar_fill+="█"; done
+  for ((i = 0; i < empty; i++)); do bar_empty+="░"; done
+  printf "%s[%s%s%s]%s %s%3d%%%s %s[%d/%d]%s %s%s%s\n" \
+    "$C_DIM" "$C_CYAN" "$bar_fill" "$C_DIM$bar_empty" "$C_RESET" \
+    "$C_BLUE" "$pct" "$C_RESET" \
+    "$C_PURPLE" "$step" "$total" "$C_RESET" \
+    "$C_BOLD" "$label" "$C_RESET"
+}
+
+run_step() {
+  local title="$1"
+  shift
+  local log_file
+  log_file="$(mktemp)"
+
+  if [[ -t 1 ]]; then
+    printf "\033[?25l"
+    (
+      local frames=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
+      local idx=0
+      while true; do
+        printf "\r  %s%s%s %s" "$C_CYAN" "${frames[$idx]}" "$C_RESET" "$title"
+        idx=$(( (idx + 1) % ${#frames[@]} ))
+        sleep 0.08
+      done
+    ) &
+    SPINNER_PID=$!
+  else
+    printf "  -> %s...\n" "$title"
+  fi
+
+  local rc=0
+  "$@" >"$log_file" 2>&1 || rc=$?
+
+  if [[ -n "${SPINNER_PID:-}" ]]; then
+    kill "$SPINNER_PID" >/dev/null 2>&1 || true
+    wait "$SPINNER_PID" 2>/dev/null || true
+    SPINNER_PID=""
+    printf "\r\033[K\033[?25h"
+  fi
+
+  if [[ "$rc" -eq 0 ]]; then
+    printf "  %s✓%s %s\n" "$C_GREEN$C_BOLD" "$C_RESET" "$title"
+    rm -f "$log_file"
+  else
+    printf "  %s✗%s %s\n" "$C_RED$C_BOLD" "$C_RESET" "$title"
+    printf "%s" "$C_DIM"
+    tail -n 30 "$log_file" || true
+    printf "%s\n" "$C_RESET"
+    rm -f "$log_file"
+    exit "$rc"
+  fi
+}
 
 ensure_brew_in_path() {
   if command -v brew >/dev/null 2>&1; then
@@ -15,89 +155,219 @@ ensure_brew_in_path() {
   fi
 }
 
-install_macos_deps() {
+install_nvim_tarball_linux() {
+  local arch
+  arch="$(uname -m)"
+  local asset=""
+  case "$arch" in
+    x86_64|amd64) asset="nvim-linux-x86_64.tar.gz" ;;
+    aarch64|arm64) asset="nvim-linux-arm64.tar.gz" ;;
+    *)
+      printf "  %s!%s Unsupported arch for Neovim binary: %s\n" "$C_YELLOW" "$C_RESET" "$arch"
+      return 1
+      ;;
+  esac
+  local url="https://github.com/neovim/neovim/releases/latest/download/$asset"
+  local tmp_tgz
+  tmp_tgz="$(mktemp /tmp/nvim-XXXXXX.tar.gz)"
+  curl -fL "$url" -o "$tmp_tgz"
+  local dest="$HOME/.local/share/neovim-dist"
+  rm -rf "$dest"
+  mkdir -p "$dest" "$HOME/.local/bin"
+  tar -xzf "$tmp_tgz" -C "$dest" --strip-components=1
+  rm -f "$tmp_tgz"
+  ln -sfn "$dest/bin/nvim" "$HOME/.local/bin/nvim"
+  export PATH="$HOME/.local/bin:$PATH"
+}
+
+check_nvim_min_version() {
+  if ! command -v nvim >/dev/null 2>&1; then
+    return 1
+  fi
+  local ver
+  ver="$(nvim --version | head -n1 | sed -E 's/^NVIM v([0-9]+\.[0-9]+).*/\1/')"
+  local major="${ver%%.*}"
+  local minor="${ver#*.}"
+  if [[ -z "$major" || -z "$minor" ]]; then
+    return 1
+  fi
+  if (( major > 0 || minor >= 12 )); then
+    return 0
+  fi
+  return 1
+}
+
+install_macos() {
   ensure_brew_in_path
   if ! command -v brew >/dev/null 2>&1; then
-    echo "Homebrew is required. Install it from https://brew.sh and re-run this script."
+    printf "%sHomebrew not found.%s Install it via:\n" "$C_YELLOW$C_BOLD" "$C_RESET"
+    printf "  /bin/bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\"\n"
     exit 1
   fi
-
   local packages=(neovim git curl tree-sitter-cli ripgrep imagemagick)
   for pkg in "${packages[@]}"; do
     if brew list --formula "$pkg" >/dev/null 2>&1; then
-      echo "Already installed: $pkg"
+      printf "  %s✓%s %s %s(already installed)%s\n" "$C_GREEN" "$C_RESET" "$pkg" "$C_DIM" "$C_RESET"
     else
-      echo "Installing: $pkg"
-      brew install "$pkg"
+      run_step "Installing $pkg via Homebrew" brew install "$pkg"
     fi
   done
 }
 
-install_linux_deps() {
+install_linux() {
   if command -v apt-get >/dev/null 2>&1; then
-    sudo apt-get update
-    sudo apt-get install -y neovim git curl tar ripgrep imagemagick
+    run_step "Updating apt index" sudo apt-get update
+    run_step "Installing dependencies via apt" sudo apt-get install -y git curl tar unzip ripgrep imagemagick gcc
   elif command -v pacman >/dev/null 2>&1; then
-    sudo pacman -S --needed --noconfirm neovim git curl tar ripgrep imagemagick tree-sitter-cli
+    run_step "Installing dependencies via pacman" sudo pacman -S --needed --noconfirm neovim git curl tar unzip ripgrep imagemagick tree-sitter-cli gcc
   elif command -v dnf >/dev/null 2>&1; then
-    sudo dnf install -y neovim git curl tar ripgrep ImageMagick
-  else
-    echo "Unsupported Linux package manager. Install neovim, git, curl, tar, ripgrep, imagemagick, and tree-sitter-cli manually."
-    exit 1
+    run_step "Installing dependencies via dnf" sudo dnf install -y neovim git curl tar unzip ripgrep ImageMagick gcc
+  elif command -v zypper >/dev/null 2>&1; then
+    run_step "Installing dependencies via zypper" sudo zypper install -y neovim git curl tar unzip ripgrep ImageMagick gcc
+  elif command -v apk >/dev/null 2>&1; then
+    run_step "Installing dependencies via apk" sudo apk add --no-cache neovim git curl tar unzip ripgrep imagemagick build-base
+  elif command -v xbps-install >/dev/null 2>&1; then
+    run_step "Installing dependencies via xbps" sudo xbps-install -Sy neovim git curl tar unzip ripgrep ImageMagick gcc
+  fi
+
+  if ! check_nvim_min_version; then
+    run_step "Installing Neovim >= 0.12 release binary" install_nvim_tarball_linux
   fi
 }
 
-link_config() {
+install_freebsd() {
+  run_step "Installing dependencies via pkg" sudo pkg install -y neovim git curl ripgrep ImageMagick7 tree-sitter-cli
+}
+
+install_windows_shell() {
+  if command -v winget.exe >/dev/null 2>&1; then
+    run_step "Installing Neovim via winget" winget.exe install --id Neovim.Neovim -e --accept-source-agreements --accept-package-agreements
+  elif command -v scoop >/dev/null 2>&1; then
+    run_step "Installing dependencies via scoop" scoop install neovim git curl ripgrep imagemagick tree-sitter
+  else
+    printf "  %s!%s Install neovim, git, curl, ripgrep, imagemagick, tree-sitter-cli manually.\n" "$C_YELLOW" "$C_RESET"
+  fi
+}
+
+handle_existing_install() {
+  local found=()
+  if [[ "$SCRIPT_DIR" != "$TARGET_DIR" ]] && [[ -e "$TARGET_DIR" || -L "$TARGET_DIR" ]]; then
+    found+=("$TARGET_DIR")
+  fi
+  for dir in "$DATA_DIR" "$STATE_DIR" "$CACHE_DIR"; do
+    if [[ -e "$dir" ]]; then
+      found+=("$dir")
+    fi
+  done
+
+  if [[ ${#found[@]} -eq 0 ]]; then
+    printf "  %s✓%s Clean environment detected\n" "$C_GREEN" "$C_RESET"
+    return 0
+  fi
+
+  if [[ "$MODE_CLEAN" -eq 1 ]]; then
+    for dir in "${found[@]}"; do
+      run_step "Removing old $dir" rm -rf "$dir"
+    done
+    return 0
+  fi
+
+  if [[ "$MODE_REINSTALL" -eq 1 || "$MODE_YES" -eq 1 ]]; then
+    if [[ "$SCRIPT_DIR" != "$TARGET_DIR" ]] && [[ -e "$TARGET_DIR" || -L "$TARGET_DIR" ]]; then
+      run_step "Replacing config $TARGET_DIR" rm -rf "$TARGET_DIR"
+    fi
+    return 0
+  fi
+
+  printf "\n  %sFound existing Neovim files:%s\n" "$C_YELLOW$C_BOLD" "$C_RESET"
+  for dir in "${found[@]}"; do
+    printf "    %s•%s %s\n" "$C_YELLOW" "$C_RESET" "$dir"
+  done
+  printf "\n  %sChoose an action:%s\n" "$C_BOLD" "$C_RESET"
+  printf "    %s[1]%s Remove all listed old files and do a clean install\n" "$C_RED$C_BOLD" "$C_RESET"
+  printf "    %s[2]%s Keep data/cache, replace only config (if needed) and continue\n" "$C_BLUE$C_BOLD" "$C_RESET"
+  printf "    %s[3]%s Stop installation\n" "$C_DIM$C_BOLD" "$C_RESET"
+
+  local choice=""
+  read -r -p "  Enter choice [1/2/3]: " choice
+  case "$choice" in
+    1)
+      for dir in "${found[@]}"; do
+        run_step "Removing $dir" rm -rf "$dir"
+      done
+      ;;
+    2)
+      if [[ "$SCRIPT_DIR" != "$TARGET_DIR" ]] && [[ -e "$TARGET_DIR" || -L "$TARGET_DIR" ]]; then
+        run_step "Removing old config $TARGET_DIR" rm -rf "$TARGET_DIR"
+      fi
+      ;;
+    *)
+      printf "\n  %sInstallation stopped by user.%s\n" "$C_YELLOW" "$C_RESET"
+      exit 0
+      ;;
+  esac
+}
+
+place_config() {
   mkdir -p "$(dirname "$TARGET_DIR")"
   if [[ "$SCRIPT_DIR" == "$TARGET_DIR" ]]; then
-    echo "Config already at $TARGET_DIR"
+    printf "  %s✓%s Config already at %s\n" "$C_GREEN" "$C_RESET" "$TARGET_DIR"
     return 0
   fi
-
   if [[ -L "$TARGET_DIR" ]] && [[ "$(readlink "$TARGET_DIR")" == "$SCRIPT_DIR" ]]; then
-    echo "Symlink already configured: $TARGET_DIR -> $SCRIPT_DIR"
+    printf "  %s✓%s Symlink active: %s -> %s\n" "$C_GREEN" "$C_RESET" "$TARGET_DIR" "$SCRIPT_DIR"
     return 0
   fi
-
-  if [[ -e "$TARGET_DIR" || -L "$TARGET_DIR" ]]; then
-    local backup="${TARGET_DIR}.backup.$(date +%Y%m%d%H%M%S)"
-    echo "Backing up existing config to $backup"
-    mv "$TARGET_DIR" "$backup"
-  fi
-
-  ln -s "$SCRIPT_DIR" "$TARGET_DIR"
-  echo "Linked $TARGET_DIR -> $SCRIPT_DIR"
+  run_step "Linking $TARGET_DIR -> $SCRIPT_DIR" ln -sfn "$SCRIPT_DIR" "$TARGET_DIR"
 }
 
-sync_nvim() {
+sync_plugins_and_parsers() {
+  export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
   if ! command -v nvim >/dev/null 2>&1; then
-    echo "nvim binary not found in PATH"
+    printf "  %s✗%s nvim binary not found in PATH\n" "$C_RED$C_BOLD" "$C_RESET"
     exit 1
   fi
 
-  echo "Syncing lazy.nvim plugins..."
-  nvim --headless "+Lazy! sync" +qa
-
-  echo "Installing Treesitter parsers..."
-  nvim --headless -c 'lua require("nvim-treesitter").install({ "lua", "vim", "vimdoc", "python", "javascript", "typescript", "html", "css", "markdown", "markdown_inline" }):wait(300000)' +qa
-
-  echo "Done. Neovim version:"
-  nvim --version | head -n 2
-  echo "Run 'nvim' and use ':help' for the built-in Helpdesk or ':Mason' to check LSP servers."
+  run_step "Syncing lazy.nvim plugins" nvim --headless "+Lazy! sync" +qa
+  run_step "Installing Treesitter parsers" nvim --headless -c 'lua require("nvim-treesitter").install({ "lua", "vim", "vimdoc", "python", "javascript", "typescript", "html", "css", "markdown", "markdown_inline" }):wait(300000)' +qa
 }
 
-case "$(uname -s)" in
-  Darwin)
-    install_macos_deps
-    ;;
-  Linux)
-    install_linux_deps
-    ;;
-  *)
-    echo "Unsupported OS: $(uname -s)"
-    exit 1
-    ;;
-esac
+main() {
+  print_banner
 
-link_config
-sync_nvim
+  progress_bar 1 5 "Checking system & installing dependencies"
+  case "$(uname -s)" in
+    Darwin) install_macos ;;
+    Linux) install_linux ;;
+    FreeBSD) install_freebsd ;;
+    MINGW*|MSYS*|CYGWIN*) install_windows_shell ;;
+    *)
+      printf "  %s✗%s Unsupported OS: %s\n" "$C_RED$C_BOLD" "$C_RESET" "$(uname -s)"
+      exit 1
+      ;;
+  esac
+  printf "\n"
+
+  progress_bar 2 5 "Checking existing installation"
+  handle_existing_install
+  printf "\n"
+
+  progress_bar 3 5 "Configuring ~/.config/nvim"
+  place_config
+  printf "\n"
+
+  progress_bar 4 5 "Installing plugins & Treesitter parsers"
+  sync_plugins_and_parsers
+  printf "\n"
+
+  progress_bar 5 5 "Finalizing"
+  local ver
+  ver="$(nvim --version | head -n1)"
+  printf "  %s✓%s Installed: %s%s%s\n\n" "$C_GREEN$C_BOLD" "$C_RESET" "$C_CYAN" "$ver" "$C_RESET"
+  printf "  %sNext steps:%s\n" "$C_BOLD" "$C_RESET"
+  printf "    • Run %snvim%s to start editing\n" "$C_GREEN" "$C_RESET"
+  printf "    • Type %s:help%s inside Neovim for the Russian Helpdesk book\n" "$C_CYAN" "$C_RESET"
+  printf "    • Type %s:update%s inside Neovim to re-clone and reinstall anytime\n\n" "$C_PURPLE" "$C_RESET"
+}
+
+main

@@ -54,13 +54,16 @@
   - Вкладки терминалов в `winbar` и кликабельные кнопки в `statusline` (`[ + New: <Space>tn ]`, `[ x Kill: <Space>tx ]`, `[ < Prev: <Space>th ]`, `[ > Next: <Space>tl ]`, `[ _ Hide: <C-`> ]`).
   - Закрытие по `<leader>tx` / `[ x Kill ]` завершает процесс через `jobstop` и удаляет буфер терминала.
   - `<S-Left>`, `<S-Down>`, `<S-Up>`, `<S-Right>` в `lua/config/keymaps.lua` работают в режимах `n` и `t` для фокуса между окнами.
+- **Автообновление и установка** (`lua/config/updater.lua`, `install.sh`):
+  - Команда `:Update` (и сокращение `:update`) клонирует репозиторий `origin` во временную папку, заменяет `~/.config/nvim` и запускает `install.sh --reinstall` во всплывающем окне терминала.
+  - `install.sh` поддерживает macOS, Linux (`apt`, `pacman`, `dnf`, `zypper`, `apk`, `xbps` + бинарный релиз Neovim `>= 0.12`), FreeBSD и Windows shell, имеет анимацию, прогресс-бар и интерактивное меню удаления старых файлов (`[1]` удалить всё, `[2]` оставить данные, `[3]` остановить установку).
 
 ## Файловая структура
 
 ```text
 ~/.config/nvim/
-├── init.lua                    # Точка входа: options -> keymaps -> autocmds -> lazy -> helpdesk -> terminal
-├── install.sh                  # Bash-скрипт установки Neovim, зависимостей, симлинка и плагинов
+├── init.lua                    # Точка входа: options -> keymaps -> autocmds -> lazy -> helpdesk -> terminal -> updater
+├── install.sh                  # Кроссплатформенный цветной установщик с анимациями и очисткой
 ├── lazy-lock.json              # Зафиксированные ревизии плагинов
 ├── AGENTS.md                   # Инструкция и регламент работы для агентов
 ├── helpdesk/                   # Пользовательская документация на русском языке
@@ -74,11 +77,12 @@
 └── lua/
     ├── config/
     │   ├── options.lua         # mapleader, отключение netrw, опции vim.opt
-    │   ├── keymaps.lua         # Глобальные хоткеи и delete_current_buffer (<leader>bd)
+    │   ├── keymaps.lua         # Глобальные хоткеи, якоря прокрутки и delete_current_buffer (<leader>bd)
     │   ├── autocmds.lua        # Treesitter start, highlight_yank, очистка пустого [No Name]
     │   ├── lazy.lua            # Bootstrap lazy.nvim и импорт lua/plugins
     │   ├── helpdesk.lua        # Интерактивный readonly-просмотрщик книги helpdesk
-    │   └── terminal.lua        # Группа вкладок терминалов с кликабельными кнопками
+    │   ├── terminal.lua        # Группа вкладок терминалов с кликабельными кнопками
+    │   └── updater.lua         # Команда :Update / :update (переустановка из Git)
     └── plugins/
         ├── colorscheme.lua     # tokyonight.nvim
         ├── ui.lua              # bufferline.nvim, neo-tree.nvim
