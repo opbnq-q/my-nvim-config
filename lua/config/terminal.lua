@@ -62,6 +62,7 @@ local function configure_win(win)
   vim.wo[win].signcolumn = "no"
   vim.wo[win].cursorline = false
   vim.wo[win].winfixheight = true
+  vim.wo[win].winfixbuf = true
 end
 
 local function open_split()
@@ -84,6 +85,7 @@ local function focus_active(enter_insert)
   if not valid_win(state.win) then
     open_split()
   end
+  vim.wo[state.win].winfixbuf = false
   vim.api.nvim_win_set_buf(state.win, current.buf)
   configure_win(state.win)
   refresh_bars()
@@ -162,6 +164,7 @@ function M.new_term()
     vim.api.nvim_set_current_win(state.win)
   end
 
+  vim.wo[state.win].winfixbuf = false
   vim.api.nvim_win_set_buf(state.win, buf)
   configure_win(state.win)
 

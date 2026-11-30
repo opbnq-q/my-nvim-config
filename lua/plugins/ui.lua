@@ -1,3 +1,36 @@
+local function is_editor_win(win)
+  if not vim.api.nvim_win_is_valid(win) then
+    return false
+  end
+  if vim.api.nvim_win_get_config(win).relative ~= "" then
+    return false
+  end
+  if vim.wo[win].winfixbuf then
+    return false
+  end
+  local buf = vim.api.nvim_win_get_buf(win)
+  local bt = vim.bo[buf].buftype
+  local ft = vim.bo[buf].filetype
+  return bt == "" or ft == "image_nvim"
+end
+
+local function focus_editor_win()
+  local cur = vim.api.nvim_get_current_win()
+  if is_editor_win(cur) then
+    return cur
+  end
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if is_editor_win(win) then
+      vim.api.nvim_set_current_win(win)
+      return win
+    end
+  end
+  vim.cmd("topleft split")
+  local win = vim.api.nvim_get_current_win()
+  vim.wo[win].winfixbuf = false
+  return win
+end
+
 return {
   {
     "akinsho/bufferline.nvim",
@@ -5,13 +38,49 @@ return {
     dependencies = { "nvim-tree/nvim-web-devicons" },
     event = "VeryLazy",
     keys = {
-      { "<S-h>", "<cmd>BufferLineCyclePrev<cr>", desc = "Prev buffer" },
-      { "<S-l>", "<cmd>BufferLineCycleNext<cr>", desc = "Next buffer" },
-      { "<Tab>", "<cmd>BufferLineCycleNext<cr>", desc = "Next buffer" },
-      { "<S-Tab>", "<cmd>BufferLineCyclePrev<cr>", desc = "Prev buffer" },
+      {
+        "<S-h>",
+        function()
+          focus_editor_win()
+          vim.cmd("BufferLineCyclePrev")
+        end,
+        desc = "Prev buffer",
+      },
+      {
+        "<S-l>",
+        function()
+          focus_editor_win()
+          vim.cmd("BufferLineCycleNext")
+        end,
+        desc = "Next buffer",
+      },
+      {
+        "<Tab>",
+        function()
+          focus_editor_win()
+          vim.cmd("BufferLineCycleNext")
+        end,
+        desc = "Next buffer",
+      },
+      {
+        "<S-Tab>",
+        function()
+          focus_editor_win()
+          vim.cmd("BufferLineCyclePrev")
+        end,
+        desc = "Prev buffer",
+      },
     },
     opts = {
       options = {
+        left_mouse_command = function(bufnum)
+          vim.schedule(function()
+            focus_editor_win()
+            if vim.api.nvim_buf_is_valid(bufnum) then
+              vim.api.nvim_set_current_buf(bufnum)
+            end
+          end)
+        end,
         close_command = function(bufnum)
           vim.schedule(function()
             _G._nvim_delete_buffer(bufnum)
