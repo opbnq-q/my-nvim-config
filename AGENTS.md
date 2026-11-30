@@ -29,9 +29,6 @@
     - `d` → `add_directory` (`show_path = "relative"`)
     - `D` → `delete`
     - `R` → `rename`
-- **`nvim-telescope/telescope.nvim`** (`lua/plugins/editor.lua`):
-  - Зависимость `nvim-lua/plenary.nvim` (использует системный `ripgrep`).
-  - Хоткеи: `<leader>ff` (`find_files`), `<leader>fg` (`live_grep`), `<leader>fb` (`buffers`).
 - **`nvim-treesitter/nvim-treesitter`** (`lua/plugins/treesitter.lua`, ветка `main`):
   - `lazy = false`, `build = ":TSUpdate"`.
   - Парсеры: `lua`, `vim`, `vimdoc`, `python`, `javascript`, `typescript`, `html`, `css`, `markdown`, `markdown_inline`.
@@ -48,19 +45,23 @@
   - `pipe_table.style = "full"`.
 - **`3rd/image.nvim`** (`lua/plugins/markdown.lua`):
   - `build = false`, `backend = "kitty"`, `processor = "magick_cli"`, интеграция с `markdown` (`only_render_image_at_cursor = false`).
+- **Встроенный просмотрщик справки** (`lua/config/helpdesk.lua`):
+  - Пользовательская команда `:Help` и сокращение командной строки `:help` (при пустых аргументах).
+  - Открывает 3-оконный readonly floating-интерфейс: шапка с кликабельными кнопками (`[ x Close ]`, `[ / Search ]`, `[ Contents ]`), оглавление слева по структуре `helpdesk/` и отрендеренная через `render-markdown.nvim` глава справа.
+  - Поддерживает поиск `/` по всем `.md`-файлам `helpdesk/` с переходом по `Enter` на нужную строку.
 
 ## Файловая структура
 
 ```text
 ~/.config/nvim/
-├── init.lua                    # Точка входа: options -> keymaps -> autocmds -> lazy
+├── init.lua                    # Точка входа: options -> keymaps -> autocmds -> lazy -> helpdesk
 ├── lazy-lock.json              # Зафиксированные ревизии плагинов
 ├── AGENTS.md                   # Инструкция и регламент работы для агентов
 ├── helpdesk/                   # Пользовательская документация на русском языке
 │   ├── README.md               # Оглавление helpdesk
 │   ├── Основные-клавиши/       # Базовые бинды, окна, буферы и вкладки
 │   ├── Дерево-файлов/          # Управление neo-tree, файлами и фильтрами
-│   ├── Поиск/                  # Telescope и поиск по проекту
+│   ├── Поиск/                  # Поиск в neo-tree, Vim, vimgrep и Helpdesk
 │   ├── Код-и-подсветка/        # LSP, blink.cmp, Treesitter, Markdown/image
 │   └── Частые-вопросы/         # FAQ по типичным сценариям и проблемам
 └── lua/
@@ -68,11 +69,11 @@
     │   ├── options.lua         # mapleader, отключение netrw, опции vim.opt
     │   ├── keymaps.lua         # Глобальные хоткеи и delete_current_buffer (<leader>bd)
     │   ├── autocmds.lua        # Treesitter start, highlight_yank, очистка пустого [No Name]
-    │   └── lazy.lua            # Bootstrap lazy.nvim и импорт lua/plugins
+    │   ├── lazy.lua            # Bootstrap lazy.nvim и импорт lua/plugins
+    │   └── helpdesk.lua        # Интерактивный readonly-просмотрщик книги helpdesk
     └── plugins/
         ├── colorscheme.lua     # tokyonight.nvim
         ├── ui.lua              # bufferline.nvim, neo-tree.nvim
-        ├── editor.lua          # telescope.nvim
         ├── treesitter.lua      # nvim-treesitter
         ├── lsp.lua             # mason, mason-lspconfig, nvim-lspconfig
         ├── completion.lua      # blink.cmp
@@ -99,7 +100,7 @@
 3. **Совместимость**:
    - Для LSP использовать `vim.lsp.config` / `vim.lsp.enable` (без устаревшего `require("lspconfig").<server>.setup`).
    - Для `nvim-treesitter` (`main`) добавлять новые парсеры в `install({...})` и не полагаться на старый модуль `nvim-treesitter.configs`.
-   - Проверять отсутствие префиксных конфликтов с уже занятыми комбинациями `<leader>` (`<leader>e`, `<leader>d`, `<leader>bd`, `<leader>bl`, `<leader>ff`, `<leader>fg`, `<leader>fb`).
+   - Проверять отсутствие префиксных конфликтов с уже занятыми комбинациями `<leader>` (`<leader>e`, `<leader>d`, `<leader>bd`, `<leader>bl`).
 
 ## Алгоритм изменения конфигурации
 
@@ -129,7 +130,7 @@
 - **Разделы**:
   - `Основные-клавиши/` — общие сочетания, окна, буферы и вкладки.
   - `Дерево-файлов/` — `neo-tree`: навигация, операции с файлами (`%`, `d`, `D`, `R`), поиск и фильтры.
-  - `Поиск/` — `Telescope` и поиск по проекту/буферам.
+  - `Поиск/` — поиск в `neo-tree`, по файлу/проекту (`:vimgrep`) и по `Helpdesk`.
   - `Код-и-подсветка/` — LSP (`mason`), автодополнение (`blink.cmp`), Treesitter, Markdown и изображения.
   - `Частые-вопросы/` — практический FAQ по частым сценариям и решению типовых вопросов.
 - **Требования к поддержке**: любое изменение конфигурации должно сопровождаться актуализацией `helpdesk/` в рамках шага 4 алгоритма выше.
