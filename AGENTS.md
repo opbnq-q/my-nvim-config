@@ -47,7 +47,7 @@
   - `build = false`, `backend = "kitty"`, `processor = "magick_cli"`, интеграция с `markdown` (`only_render_image_at_cursor = false`).
 - **Встроенный просмотрщик справки** (`lua/config/helpdesk.lua`):
   - Пользовательская команда `:Help` и сокращение командной строки `:help` (при пустых аргументах).
-  - Открывает 3-оконный readonly floating-интерфейс: шапка с кликабельными кнопками (`[ x Close ]`, `[ / Search ]`, `[ Contents ]`), оглавление слева по структуре `helpdesk/` и отрендеренная через `render-markdown.nvim` глава справа.
+  - Открывает 3-оконный readonly floating-интерфейс: шапка с кликабельными кнопками (`[ x Close ]`, `[ / Search ]`, `[ Contents ]`), оглавление слева по структуре `helpdesk/` и отрендеренная через `render-markdown.nvim` глава справа (с отключённым `anti_conceal` и `concealcursor = "nvic"`, чтобы рендер не сбрасывался на строке с курсором).
   - Поддерживает поиск `/` по всем `.md`-файлам `helpdesk/` с переходом по `Enter` на нужную строку.
 - **Менеджер терминалов** (`lua/config/terminal.lua`):
   - `<C-`>` (в режимах `n`, `t`, `i`) скрывает/показывает нижнюю панель с вкладками терминалов без завершения процессов.
@@ -60,6 +60,7 @@
 ```text
 ~/.config/nvim/
 ├── init.lua                    # Точка входа: options -> keymaps -> autocmds -> lazy -> helpdesk -> terminal
+├── install.sh                  # Bash-скрипт установки Neovim, зависимостей, симлинка и плагинов
 ├── lazy-lock.json              # Зафиксированные ревизии плагинов
 ├── AGENTS.md                   # Инструкция и регламент работы для агентов
 ├── helpdesk/                   # Пользовательская документация на русском языке

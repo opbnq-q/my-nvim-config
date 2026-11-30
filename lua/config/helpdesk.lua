@@ -137,6 +137,12 @@ local function set_content(lines, title, jump_line)
       require("render-markdown").render({
         buf = state.content_buf,
         win = state.content_win,
+        config = {
+          anti_conceal = { enabled = false },
+          win_options = {
+            concealcursor = { rendered = "nvic" },
+          },
+        },
       })
     end)
   end
@@ -432,7 +438,7 @@ function M.open()
 
   state.header_buf = create_scratch_buf(nil)
   state.toc_buf = create_scratch_buf(nil)
-  state.content_buf = create_scratch_buf("markdown")
+  state.content_buf = create_scratch_buf(nil)
 
   vim.bo[state.toc_buf].modifiable = true
   vim.api.nvim_buf_set_lines(state.toc_buf, 0, -1, false, toc_lines)
@@ -479,8 +485,18 @@ function M.open()
   vim.wo[state.toc_win].wrap = false
   vim.wo[state.content_win].wrap = true
   vim.wo[state.content_win].linebreak = true
-  vim.wo[state.content_win].conceallevel = 2
-  vim.wo[state.content_win].concealcursor = "nc"
+  vim.wo[state.content_win].conceallevel = 3
+  vim.wo[state.content_win].concealcursor = "nvic"
+
+  pcall(function()
+    require("render-markdown.state").get(state.content_buf, {
+      anti_conceal = { enabled = false },
+      win_options = {
+        concealcursor = { rendered = "nvic" },
+      },
+    })
+  end)
+  vim.bo[state.content_buf].filetype = "markdown"
 
   render_header()
   highlight_toc(toc_lines)

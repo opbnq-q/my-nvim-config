@@ -47,3 +47,119 @@ local function delete_current_buffer()
 end
 
 vim.keymap.set("n", "<leader>bd", delete_current_buffer, { desc = "Delete buffer" })
+
+local scroll_anchors = {}
+
+local function get_mouse_scroll_step()
+  local step = tonumber(vim.o.mousescroll:match("ver:(%d+)"))
+  return step and step > 0 and step or 3
+end
+
+local function scroll_in_win(win, cmd_key, count)
+  if not vim.api.nvim_win_is_valid(win) then
+    return
+  end
+  vim.api.nvim_win_call(win, function()
+    local buf = vim.api.nvim_get_current_buf()
+    if vim.bo[buf].buftype ~= "" and vim.bo[buf].filetype ~= "markdown" then
+      vim.cmd("normal! " .. count .. cmd_key)
+      return
+    end
+
+    local cur_pos = vim.api.nvim_win_get_cursor(win)
+    local tick = vim.api.nvim_buf_get_changedtick(buf)
+    local anchor = scroll_anchors[win]
+    if
+      not anchor
+      or anchor.buf ~= buf
+      or anchor.tick ~= tick
+      or not anchor.last_pos
+      or cur_pos[1] ~= anchor.last_pos[1]
+      or cur_pos[2] ~= anchor.last_pos[2]
+    then
+      anchor = {
+        buf = buf,
+        lnum = cur_pos[1],
+        col = cur_pos[2],
+        tick = tick,
+        had_cursorline = vim.wo[win].cursorline,
+      }
+      scroll_anchors[win] = anchor
+    end
+
+    vim.cmd("normal! " .. count .. cmd_key)
+    vim.cmd("redraw")
+
+    local top = vim.fn.line("w0", win)
+    local bot = vim.fn.line("w$", win)
+    local line_count = vim.api.nvim_buf_line_count(buf)
+    local target_lnum = math.min(anchor.lnum, line_count)
+    if target_lnum >= top and target_lnum <= bot then
+      local line_text = vim.api.nvim_buf_get_lines(buf, target_lnum - 1, target_lnum, false)[1] or ""
+      local target_col = math.min(anchor.col, math.max(0, #line_text - 1))
+      pcall(vim.api.nvim_win_set_cursor, win, { target_lnum, target_col })
+      vim.wo[win].cursorline = anchor.had_cursorline
+    else
+      vim.wo[win].cursorline = false
+    end
+
+    anchor.last_pos = vim.api.nvim_win_get_cursor(win)
+  end)
+end
+
+local function clear_anchor(win)
+  local anchor = scroll_anchors[win]
+  if anchor and vim.api.nvim_win_is_valid(win) then
+    vim.wo[win].cursorline = anchor.had_cursorline
+  end
+  scroll_anchors[win] = nil
+end
+
+local function mouse_scroll(cmd_key)
+  local mwin = vim.fn.getmousepos().winid
+  local win = (mwin > 0 and vim.api.nvim_win_is_valid(mwin)) and mwin or vim.api.nvim_get_current_win()
+  scroll_in_win(win, cmd_key, get_mouse_scroll_step())
+end
+
+local ctrl_e = vim.api.nvim_replace_termcodes("<C-e>", true, false, true)
+local ctrl_y = vim.api.nvim_replace_termcodes("<C-y>", true, false, true)
+
+vim.keymap.set({ "n", "v" }, "<ScrollWheelDown>", function()
+  mouse_scroll(ctrl_e)
+end, { desc = "Scroll down keeping cursor anchor" })
+
+vim.keymap.set({ "n", "v" }, "<ScrollWheelUp>", function()
+  mouse_scroll(ctrl_y)
+end, { desc = "Scroll up keeping cursor anchor" })
+
+vim.keymap.set({ "n", "v" }, "<C-e>", function()
+  scroll_in_win(vim.api.nvim_get_current_win(), ctrl_e, vim.v.count1)
+end, { desc = "Scroll down keeping cursor anchor" })
+
+vim.keymap.set({ "n", "v" }, "<C-y>", function()
+  scroll_in_win(vim.api.nvim_get_current_win(), ctrl_y, vim.v.count1)
+end, { desc = "Scroll up keeping cursor anchor" })
+
+local scroll_group = vim.api.nvim_create_augroup("scroll_anchor_cleanup", { clear = true })
+
+vim.api.nvim_create_autocmd("CursorMoved", {
+  group = scroll_group,
+  callback = function()
+    local win = vim.api.nvim_get_current_win()
+    local anchor = scroll_anchors[win]
+    if not anchor then
+      return
+    end
+    local pos = vim.api.nvim_win_get_cursor(win)
+    if not anchor.last_pos or pos[1] ~= anchor.last_pos[1] or pos[2] ~= anchor.last_pos[2] then
+      clear_anchor(win)
+    end
+  end,
+})
+
+vim.api.nvim_create_autocmd("InsertEnter", {
+  group = scroll_group,
+  callback = function()
+    clear_anchor(vim.api.nvim_get_current_win())
+  end,
+})
