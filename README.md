@@ -17,4 +17,5 @@ cd ~/.config/nvim
 ## Обновление
 `:update`
 
-Полный справочник всех клавиш, операций в `neo-tree` (`%`, `d`, `D`, `R`, `/`), LSP и частых вопросов находится в [helpdesk/README.md](helpdesk/README.md) (или прямо по `:help` внутри Neovim).
+## helpdesk
+`:help`
