@@ -23,7 +23,7 @@
   - `lazy = false`, зависимости: `plenary.nvim`, `nvim-web-devicons`, `nui.nvim`.
   - Хоткеи: `<leader>e` (`Neotree toggle`), `<leader>bl` (`Neotree toggle buffers right`).
   - `close_if_last_window = false` (чтобы закрытие floating-окон вроде `Search:` не завершало Neovim), `popup_border_style = "rounded"`, `window.width = 30`.
-  - `filesystem.hijack_netrw_behavior = "open_default"`, `follow_current_file.enabled = true`.
+  - `filesystem.hijack_netrw_behavior = "open_default"`, `follow_current_file.enabled = true`, `use_libuv_file_watcher = true`.
   - Кастомные бинды в `filesystem.window.mappings`:
     - `%` → `add` (`show_path = "relative"`, поддерживает `path/filename.ext`)
     - `d` → `add_directory` (`show_path = "relative"`)
@@ -113,7 +113,7 @@
 3. **Совместимость**:
    - Для LSP использовать `vim.lsp.config` / `vim.lsp.enable` (без устаревшего `require("lspconfig").<server>.setup`).
    - Для `nvim-treesitter` (`main`) добавлять новые парсеры в `install({...})` и не полагаться на старый модуль `nvim-treesitter.configs`.
-   - Проверять отсутствие префиксных конфликтов с уже занятыми комбинациями `<leader>` (`<leader>e`, `<leader>d`, `<leader>bd`, `<leader>bl`, `<leader>tn`, `<leader>tx`, `<leader>th`, `<leader>tl`).
+   - Проверять отсутствие префиксных конфликтов с уже занятыми комбинациями `<leader>` (`<leader>e`, `<leader>d`, `<leader>q`, `<leader>bd`, `<leader>bl`, `<leader>tn`, `<leader>tx`, `<leader>th`, `<leader>tl`).
 
 ## Алгоритм изменения конфигурации
 

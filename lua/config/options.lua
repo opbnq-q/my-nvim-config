@@ -7,7 +7,7 @@ vim.g.loaded_netrwPlugin = 1
 local opt = vim.opt
 
 opt.number = true
-opt.relativenumber = true
+opt.relativenumber = false
 opt.mouse = "a"
 opt.clipboard = "unnamedplus"
 opt.termguicolors = true

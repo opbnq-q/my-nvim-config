@@ -8,6 +8,14 @@ vim.keymap.set({ "n", "t" }, "<S-Down>", "<cmd>wincmd j<cr>", { desc = "Go to lo
 vim.keymap.set({ "n", "t" }, "<S-Up>", "<cmd>wincmd k<cr>", { desc = "Go to upper window" })
 vim.keymap.set({ "n", "t" }, "<S-Right>", "<cmd>wincmd l<cr>", { desc = "Go to right window" })
 vim.keymap.set("n", "<leader>d", vim.diagnostic.open_float, { desc = "Line diagnostics" })
+vim.keymap.set("n", "<leader>q", function()
+  if vim.fn.getloclist(0, { winid = 0 }).winid ~= 0 then
+    vim.cmd("lclose")
+  else
+    vim.diagnostic.setloclist({ open = false })
+    vim.cmd("lopen")
+  end
+end, { desc = "Toggle diagnostic quickfix list" })
 local function delete_current_buffer()
   local buf = vim.api.nvim_get_current_buf()
   if vim.bo[buf].buftype ~= "" then
