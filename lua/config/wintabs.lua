@@ -628,6 +628,70 @@ local function seed_initial_window()
   M.refresh()
 end
 
+local function has_any_tab_buf()
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if is_tab_buf(buf) then
+      return true
+    end
+  end
+  return false
+end
+
+local function collapse_empty_startup_to_neotree()
+  if state.startup_handled then
+    return
+  end
+  if has_any_tab_buf() then
+    state.startup_handled = true
+    return
+  end
+  local tree_win = nil
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.api.nvim_win_is_valid(w) and vim.bo[vim.api.nvim_win_get_buf(w)].filetype == "neo-tree" then
+      tree_win = w
+      break
+    end
+  end
+  if not tree_win then
+    return
+  end
+  state.startup_handled = true
+  local to_close = {}
+  local to_delete = {}
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if M.is_editor_win(w) then
+      local b = vim.api.nvim_win_get_buf(w)
+      if not is_tab_buf(b) and not vim.bo[b].modified then
+        table.insert(to_close, w)
+        table.insert(to_delete, b)
+      else
+        return
+      end
+    end
+  end
+  if #to_close == 0 then
+    return
+  end
+  vim.api.nvim_set_current_win(tree_win)
+  for _, w in ipairs(to_close) do
+    state.wins[w] = nil
+    state.pending[w] = nil
+    clear_win_clicks(w)
+    if state.last_editor_win == w then
+      state.last_editor_win = nil
+    end
+    if state.prev_editor_win == w then
+      state.prev_editor_win = nil
+    end
+    pcall(vim.api.nvim_win_close, w, true)
+  end
+  for _, b in ipairs(to_delete) do
+    if vim.api.nvim_buf_is_valid(b) and #vim.fn.win_findbuf(b) == 0 then
+      pcall(vim.api.nvim_buf_delete, b, { force = true })
+    end
+  end
+end
+
 function M.setup()
   vim.o.showtabline = 0
   setup_highlights()
@@ -639,6 +703,24 @@ function M.setup()
     group = group,
     callback = function()
       seed_initial_window()
+      vim.schedule(function()
+        if not state.startup_handled and not has_any_tab_buf() then
+          if #vim.api.nvim_list_uis() > 0 and vim.fn.argc() == 0 then
+            pcall(vim.cmd, "Neotree show")
+          end
+          collapse_empty_startup_to_neotree()
+        end
+      end)
+    end,
+  })
+
+  vim.api.nvim_create_autocmd("FileType", {
+    group = group,
+    pattern = "neo-tree",
+    callback = function()
+      if not state.startup_handled then
+        vim.schedule(collapse_empty_startup_to_neotree)
+      end
     end,
   })
 
