@@ -144,6 +144,17 @@ run_step() {
   fi
 }
 
+run_priv() {
+  if [[ "$(id -u)" -eq 0 ]]; then
+    "$@"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$@"
+  else
+    printf "  %s✗%s Root privileges or sudo required for: %s\n" "$C_RED$C_BOLD" "$C_RESET" "$*"
+    exit 1
+  fi
+}
+
 ensure_brew_in_path() {
   if command -v brew >/dev/null 2>&1; then
     return 0
@@ -155,6 +166,44 @@ ensure_brew_in_path() {
   fi
 }
 
+install_homebrew() {
+  NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  ensure_brew_in_path
+}
+
+check_nvim_min_version() {
+  if ! command -v nvim >/dev/null 2>&1; then
+    return 1
+  fi
+  local ver
+  ver="$(nvim --version | head -n1 | sed -E 's/^NVIM v([0-9]+\.[0-9]+).*/\1/')"
+  local major="${ver%%.*}"
+  local minor="${ver#*.}"
+  if [[ -z "$major" || -z "$minor" ]]; then
+    return 1
+  fi
+  (( major > 0 || minor >= 12 ))
+}
+
+check_treesitter_min_version() {
+  if ! command -v tree-sitter >/dev/null 2>&1; then
+    return 1
+  fi
+  local ver
+  ver="$(tree-sitter --version 2>/dev/null | head -n1 | sed -E 's/^tree-sitter ([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
+  if [[ -z "$ver" ]]; then
+    return 1
+  fi
+  local major="${ver%%.*}"
+  local rest="${ver#*.}"
+  local minor="${rest%%.*}"
+  local patch="${rest#*.}"
+  if (( major > 0 || minor > 26 || (minor == 26 && patch >= 1) )); then
+    return 0
+  fi
+  return 1
+}
+
 install_nvim_tarball_linux() {
   local arch
   arch="$(uname -m)"
@@ -163,8 +212,8 @@ install_nvim_tarball_linux() {
     x86_64|amd64) asset="nvim-linux-x86_64.tar.gz" ;;
     aarch64|arm64) asset="nvim-linux-arm64.tar.gz" ;;
     *)
-      printf "  %s!%s Unsupported arch for Neovim binary: %s\n" "$C_YELLOW" "$C_RESET" "$arch"
-      return 1
+      printf "  %s✗%s Unsupported Linux architecture for Neovim binary: %s\n" "$C_RED$C_BOLD" "$C_RESET" "$arch"
+      exit 1
       ;;
   esac
   local url="https://github.com/neovim/neovim/releases/latest/download/$asset"
@@ -180,28 +229,40 @@ install_nvim_tarball_linux() {
   export PATH="$HOME/.local/bin:$PATH"
 }
 
-check_nvim_min_version() {
-  if ! command -v nvim >/dev/null 2>&1; then
-    return 1
-  fi
-  local ver
-  ver="$(nvim --version | head -n1 | sed -E 's/^NVIM v([0-9]+\.[0-9]+).*/\1/')"
-  local major="${ver%%.*}"
-  local minor="${ver#*.}"
-  if [[ -z "$major" || -z "$minor" ]]; then
-    return 1
-  fi
-  if (( major > 0 || minor >= 12 )); then
-    return 0
-  fi
-  return 1
+install_treesitter_linux() {
+  local arch
+  arch="$(uname -m)"
+  local asset=""
+  case "$arch" in
+    x86_64|amd64) asset="tree-sitter-linux-x64.gz" ;;
+    aarch64|arm64) asset="tree-sitter-linux-arm64.gz" ;;
+    *)
+      printf "  %s✗%s Unsupported Linux architecture for tree-sitter-cli: %s\n" "$C_RED$C_BOLD" "$C_RESET" "$arch"
+      exit 1
+      ;;
+  esac
+  local url="https://github.com/tree-sitter/tree-sitter/releases/latest/download/$asset"
+  local tmp_gz
+  tmp_gz="$(mktemp /tmp/ts-XXXXXX.gz)"
+  curl -fL "$url" -o "$tmp_gz"
+  mkdir -p "$HOME/.local/bin"
+  gzip -dc "$tmp_gz" > "$HOME/.local/bin/tree-sitter"
+  chmod +x "$HOME/.local/bin/tree-sitter"
+  rm -f "$tmp_gz"
+  export PATH="$HOME/.local/bin:$PATH"
 }
 
 install_macos() {
+  if ! xcode-select -p >/dev/null 2>&1; then
+    printf "  %s!%s Xcode Command Line Tools not found. Requesting installation...\n" "$C_YELLOW" "$C_RESET"
+    xcode-select --install || true
+  fi
   ensure_brew_in_path
   if ! command -v brew >/dev/null 2>&1; then
-    printf "%sHomebrew not found.%s Install it via:\n" "$C_YELLOW$C_BOLD" "$C_RESET"
-    printf "  /bin/bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\"\n"
+    run_step "Installing Homebrew" install_homebrew
+  fi
+  if ! command -v brew >/dev/null 2>&1; then
+    printf "  %s✗%s Homebrew installation failed\n" "$C_RED$C_BOLD" "$C_RESET"
     exit 1
   fi
   local packages=(neovim git curl tree-sitter-cli ripgrep imagemagick)
@@ -215,38 +276,80 @@ install_macos() {
 }
 
 install_linux() {
+  export PATH="$HOME/.local/bin:$PATH"
   if command -v apt-get >/dev/null 2>&1; then
-    run_step "Updating apt index" sudo apt-get update
-    run_step "Installing dependencies via apt" sudo apt-get install -y git curl tar unzip ripgrep imagemagick gcc
+    run_step "Updating apt index" run_priv apt-get update
+    run_step "Installing dependencies via apt" run_priv apt-get install -y git curl tar gzip unzip ripgrep imagemagick gcc
   elif command -v pacman >/dev/null 2>&1; then
-    run_step "Installing dependencies via pacman" sudo pacman -S --needed --noconfirm neovim git curl tar unzip ripgrep imagemagick tree-sitter-cli gcc
+    run_step "Installing dependencies via pacman" run_priv pacman -S --needed --noconfirm neovim git curl tar gzip unzip ripgrep imagemagick tree-sitter-cli gcc
   elif command -v dnf >/dev/null 2>&1; then
-    run_step "Installing dependencies via dnf" sudo dnf install -y neovim git curl tar unzip ripgrep ImageMagick gcc
+    run_step "Installing dependencies via dnf" run_priv dnf install -y neovim git curl tar gzip unzip ripgrep ImageMagick gcc
   elif command -v zypper >/dev/null 2>&1; then
-    run_step "Installing dependencies via zypper" sudo zypper install -y neovim git curl tar unzip ripgrep ImageMagick gcc
+    run_step "Installing dependencies via zypper" run_priv zypper --non-interactive install neovim git curl tar gzip unzip ripgrep ImageMagick gcc
   elif command -v apk >/dev/null 2>&1; then
-    run_step "Installing dependencies via apk" sudo apk add --no-cache neovim git curl tar unzip ripgrep imagemagick build-base
+    run_step "Installing dependencies via apk" run_priv apk add --no-cache neovim git curl tar gzip unzip ripgrep imagemagick build-base
   elif command -v xbps-install >/dev/null 2>&1; then
-    run_step "Installing dependencies via xbps" sudo xbps-install -Sy neovim git curl tar unzip ripgrep ImageMagick gcc
+    run_step "Installing dependencies via xbps" run_priv xbps-install -Sy neovim git curl tar gzip unzip ripgrep ImageMagick gcc
+  else
+    printf "  %s!%s Unknown distro package manager, verifying required tools...\n" "$C_YELLOW" "$C_RESET"
   fi
 
   if ! check_nvim_min_version; then
     run_step "Installing Neovim >= 0.12 release binary" install_nvim_tarball_linux
+  else
+    printf "  %s✓%s neovim >= 0.12 %s(already installed)%s\n" "$C_GREEN" "$C_RESET" "$C_DIM" "$C_RESET"
+  fi
+
+  if ! check_treesitter_min_version; then
+    run_step "Installing tree-sitter-cli >= 0.26.1 binary" install_treesitter_linux
+  else
+    printf "  %s✓%s tree-sitter-cli >= 0.26.1 %s(already installed)%s\n" "$C_GREEN" "$C_RESET" "$C_DIM" "$C_RESET"
   fi
 }
 
 install_freebsd() {
-  run_step "Installing dependencies via pkg" sudo pkg install -y neovim git curl ripgrep ImageMagick7 tree-sitter-cli
+  run_step "Installing dependencies via pkg" run_priv pkg install -y neovim git curl ripgrep ImageMagick7 tree-sitter-cli
 }
 
 install_windows_shell() {
-  if command -v winget.exe >/dev/null 2>&1; then
-    run_step "Installing Neovim via winget" winget.exe install --id Neovim.Neovim -e --accept-source-agreements --accept-package-agreements
-  elif command -v scoop >/dev/null 2>&1; then
-    run_step "Installing dependencies via scoop" scoop install neovim git curl ripgrep imagemagick tree-sitter
-  else
-    printf "  %s!%s Install neovim, git, curl, ripgrep, imagemagick, tree-sitter-cli manually.\n" "$C_YELLOW" "$C_RESET"
+  if [[ -n "${LOCALAPPDATA:-}" ]]; then
+    TARGET_DIR="$(cygpath -u "$LOCALAPPDATA")/nvim"
+    DATA_DIR="$(cygpath -u "$LOCALAPPDATA")/nvim-data"
   fi
+  if command -v scoop >/dev/null 2>&1; then
+    run_step "Installing dependencies via scoop" scoop install neovim git curl ripgrep imagemagick tree-sitter
+  elif command -v winget.exe >/dev/null 2>&1; then
+    local ids=(Neovim.Neovim Git.Git BurntSushi.ripgrep.MSVC ImageMagick.ImageMagick tree-sitter.tree-sitter-cli)
+    for id in "${ids[@]}"; do
+      run_step "Installing $id via winget" winget.exe install --id "$id" -e --accept-source-agreements --accept-package-agreements
+    done
+  elif command -v choco.exe >/dev/null 2>&1; then
+    run_step "Installing dependencies via chocolatey" choco.exe install -y neovim git ripgrep imagemagick tree-sitter
+  else
+    printf "  %s✗%s Install scoop, winget, or chocolatey so dependencies can be installed.\n" "$C_RED$C_BOLD" "$C_RESET"
+    exit 1
+  fi
+}
+
+verify_required_tools() {
+  export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+  local missing=()
+  for tool in nvim git curl tar rg; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+      missing+=("$tool")
+    fi
+  done
+  if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
+    missing+=("imagemagick")
+  fi
+  if ! check_nvim_min_version; then
+    missing+=("neovim>=0.12")
+  fi
+  if [[ ${#missing[@]} -gt 0 ]]; then
+    printf "  %s✗%s Missing mandatory dependencies: %s\n" "$C_RED$C_BOLD" "$C_RESET" "${missing[*]}"
+    exit 1
+  fi
+  printf "  %s✓%s All mandatory tools verified\n" "$C_GREEN" "$C_RESET"
 }
 
 handle_existing_install() {
@@ -323,11 +426,6 @@ place_config() {
 
 sync_plugins_and_parsers() {
   export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
-  if ! command -v nvim >/dev/null 2>&1; then
-    printf "  %s✗%s nvim binary not found in PATH\n" "$C_RED$C_BOLD" "$C_RESET"
-    exit 1
-  fi
-
   run_step "Syncing lazy.nvim plugins" nvim --headless "+Lazy! sync" +qa
   run_step "Installing Treesitter parsers" nvim --headless -c 'lua require("nvim-treesitter").install({ "lua", "vim", "vimdoc", "python", "javascript", "typescript", "html", "css", "markdown", "markdown_inline" }):wait(300000)' +qa
 }
@@ -335,7 +433,7 @@ sync_plugins_and_parsers() {
 main() {
   print_banner
 
-  progress_bar 1 5 "Checking system & installing dependencies"
+  progress_bar 1 5 "Installing mandatory dependencies"
   case "$(uname -s)" in
     Darwin) install_macos ;;
     Linux) install_linux ;;
@@ -346,13 +444,14 @@ main() {
       exit 1
       ;;
   esac
+  verify_required_tools
   printf "\n"
 
   progress_bar 2 5 "Checking existing installation"
   handle_existing_install
   printf "\n"
 
-  progress_bar 3 5 "Configuring ~/.config/nvim"
+  progress_bar 3 5 "Configuring $TARGET_DIR"
   place_config
   printf "\n"
 
