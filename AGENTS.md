@@ -1,0 +1,135 @@
+# Конфигурация nvim
+
+Конфигурация Neovim (`>= 0.12`, текущая версия `v0.12.6`) на Lua с менеджером плагинов `lazy.nvim`.
+
+Базовые принципы:
+- `<leader>` и `<localleader>` — пробел (`" "`).
+- Во всех `.lua`-файлах используется только английский язык (ASCII) и полностью отсутствуют комментарии.
+- Вся русскоязычная пользовательская документация, клавиши и ответы на частые вопросы хранятся в папке `helpdesk/`.
+- Не хранить в репозитории резервные копии (`*.bak`, `*_copy` и т.п.).
+
+## Существующие плагины и их настройки
+
+- **`folke/tokyonight.nvim`** (`lua/plugins/colorscheme.lua`):
+  - Тема `tokyonight-night`, `lazy = false`, `priority = 1000`.
+  - Прозрачный фон (`transparent = true`, `styles.sidebars = "transparent"`, `styles.floats = "transparent"`).
+  - `on_highlights`: `DiagnosticUnnecessary` привязана к `Normal`; `NeoTreeFloatBorder`, `NeoTreeFloatTitle`, `NeoTreeTitleBar` используют `c.blue`, прозрачный фон и `bold = true`.
+- **`akinsho/bufferline.nvim`** (`lua/plugins/ui.lua`):
+  - Зависимость `nvim-tree/nvim-web-devicons`, `event = "VeryLazy"`.
+  - Хоткеи: `<S-h>` (`BufferLineCyclePrev`), `<S-l>` (`BufferLineCycleNext`).
+  - `custom_filter` скрывает пустые неизменённые безымянные буферы (`[No Name]`).
+  - Настроен `offsets` для боковой панели `neo-tree` (`"File Explorer"`).
+- **`nvim-neo-tree/neo-tree.nvim`** (`lua/plugins/ui.lua`, ветка `v3.x`):
+  - `lazy = false`, зависимости: `plenary.nvim`, `nvim-web-devicons`, `nui.nvim`.
+  - Хоткеи: `<leader>e` (`Neotree toggle`), `<leader>bl` (`Neotree toggle buffers right`).
+  - `close_if_last_window = false` (чтобы закрытие floating-окон вроде `Search:` не завершало Neovim), `popup_border_style = "rounded"`, `window.width = 30`.
+  - `filesystem.hijack_netrw_behavior = "open_default"`, `follow_current_file.enabled = true`.
+  - Кастомные бинды в `filesystem.window.mappings`:
+    - `%` → `add` (`show_path = "relative"`, поддерживает `path/filename.ext`)
+    - `d` → `add_directory` (`show_path = "relative"`)
+    - `D` → `delete`
+    - `R` → `rename`
+- **`nvim-telescope/telescope.nvim`** (`lua/plugins/editor.lua`):
+  - Зависимость `nvim-lua/plenary.nvim` (использует системный `ripgrep`).
+  - Хоткеи: `<leader>ff` (`find_files`), `<leader>fg` (`live_grep`), `<leader>fb` (`buffers`).
+- **`nvim-treesitter/nvim-treesitter`** (`lua/plugins/treesitter.lua`, ветка `main`):
+  - `lazy = false`, `build = ":TSUpdate"`.
+  - Парсеры: `lua`, `vim`, `vimdoc`, `python`, `javascript`, `typescript`, `html`, `css`, `markdown`, `markdown_inline`.
+  - Подсветка запускается через `FileType`-autocmd в `lua/config/autocmds.lua` (`pcall(vim.treesitter.start, args.buf)`).
+- **`williamboman/mason.nvim`, `williamboman/mason-lspconfig.nvim`, `neovim/nvim-lspconfig`** (`lua/plugins/lsp.lua`):
+  - Настройка LSP через нативный API Neovim (`vim.lsp.config`) с пробросом `require("blink.cmp").get_lsp_capabilities()` в `vim.lsp.config("*", ...)`.
+  - Для `lua_ls` объявлен глобал `vim`.
+  - `ensure_installed`: `pyright`, `ts_ls`, `html`, `cssls`, `lua_ls`, `clangd`.
+- **`saghen/blink.cmp`** (`lua/plugins/completion.lua`):
+  - `version = "*"`, `keymap.preset = "super-tab"`, `appearance.use_nvim_cmp_as_default = true`, `nerd_font_variant = "mono"`.
+  - Источники: `lsp`, `path`, `snippets`, `buffer`.
+- **`MeanderingProgrammer/render-markdown.nvim`** (`lua/plugins/markdown.lua`):
+  - Зависимости: `nvim-treesitter`, `nvim-web-devicons`.
+  - `pipe_table.style = "full"`.
+- **`3rd/image.nvim`** (`lua/plugins/markdown.lua`):
+  - `build = false`, `backend = "kitty"`, `processor = "magick_cli"`, интеграция с `markdown` (`only_render_image_at_cursor = false`).
+
+## Файловая структура
+
+```text
+~/.config/nvim/
+├── init.lua                    # Точка входа: options -> keymaps -> autocmds -> lazy
+├── lazy-lock.json              # Зафиксированные ревизии плагинов
+├── AGENTS.md                   # Инструкция и регламент работы для агентов
+├── helpdesk/                   # Пользовательская документация на русском языке
+│   ├── README.md               # Оглавление helpdesk
+│   ├── Основные-клавиши/       # Базовые бинды, окна, буферы и вкладки
+│   ├── Дерево-файлов/          # Управление neo-tree, файлами и фильтрами
+│   ├── Поиск/                  # Telescope и поиск по проекту
+│   ├── Код-и-подсветка/        # LSP, blink.cmp, Treesitter, Markdown/image
+│   └── Частые-вопросы/         # FAQ по типичным сценариям и проблемам
+└── lua/
+    ├── config/
+    │   ├── options.lua         # mapleader, отключение netrw, опции vim.opt
+    │   ├── keymaps.lua         # Глобальные хоткеи и delete_current_buffer (<leader>bd)
+    │   ├── autocmds.lua        # Treesitter start, highlight_yank, очистка пустого [No Name]
+    │   └── lazy.lua            # Bootstrap lazy.nvim и импорт lua/plugins
+    └── plugins/
+        ├── colorscheme.lua     # tokyonight.nvim
+        ├── ui.lua              # bufferline.nvim, neo-tree.nvim
+        ├── editor.lua          # telescope.nvim
+        ├── treesitter.lua      # nvim-treesitter
+        ├── lsp.lua             # mason, mason-lspconfig, nvim-lspconfig
+        ├── completion.lua      # blink.cmp
+        └── markdown.lua        # render-markdown.nvim, image.nvim
+```
+
+## Схема добавления плагинов
+
+1. **Выбор файла**:
+   - Внешний вид/тема → `lua/plugins/colorscheme.lua`.
+   - Интерфейсные панели, таблайны, проводник → `lua/plugins/ui.lua`.
+   - Поиск, навигация, редактирование → `lua/plugins/editor.lua`.
+   - Парсеры/синтаксис → `lua/plugins/treesitter.lua`.
+   - LSP, форматтеры, линтеры → `lua/plugins/lsp.lua`.
+   - Автодополнение и сниппеты → `lua/plugins/completion.lua`.
+   - Работа с Markdown/документами → `lua/plugins/markdown.lua`.
+   - Новая самостоятельная категория (например, Git или отладка) → отдельный файл `lua/plugins/<category>.lua`, возвращающий таблицу спецификаций `lazy.nvim` (`lazy.lua` подхватит его автоматически через `{ import = "plugins" }`).
+2. **Формат спецификации**:
+   - Использовать стандартный формат `lazy.nvim`: `{ "owner/repo", ... }`.
+   - Предпочитать `opts = { ... }` вместо лишнего `config = function() ... end`, если не нужна дополнительная логика инициализации.
+   - Все `keys` снабжать кратким английским `desc`.
+   - Указывать явные `dependencies`, если важен порядок загрузки (как у `mason.nvim` перед `mason-lspconfig.nvim`).
+   - Не использовать комментарии и не-ASCII символы внутри `.lua`-файлов.
+3. **Совместимость**:
+   - Для LSP использовать `vim.lsp.config` / `vim.lsp.enable` (без устаревшего `require("lspconfig").<server>.setup`).
+   - Для `nvim-treesitter` (`main`) добавлять новые парсеры в `install({...})` и не полагаться на старый модуль `nvim-treesitter.configs`.
+   - Проверять отсутствие префиксных конфликтов с уже занятыми комбинациями `<leader>` (`<leader>e`, `<leader>d`, `<leader>bd`, `<leader>bl`, `<leader>ff`, `<leader>fg`, `<leader>fb`).
+
+## Алгоритм изменения конфигурации
+
+При любом изменении конфигурации выполнять шаги строго по порядку:
+
+1. **Анализ и чтение затронутых модулей**:
+   - Прочитать соответствующие файлы в `lua/config/` и `lua/plugins/` (а при необходимости — документацию установленного плагина в `~/.local/share/nvim/lazy/`).
+   - Проверить отсутствие конфликтов клавиш (особенно префиксных коллизий вроде `<leader>b` и `<leader>bd`), конфликтов опций (например, `close_if_last_window` при работе с floating-окнами) и порядка инициализации (`mapleader` должен задаваться до `lazy.setup`).
+2. **Внесение правок в `.lua`-файлы**:
+   - Изменять минимально необходимый набор файлов, не менять суть конфигурации без запроса пользователя.
+   - Соблюдать чистоту кода: без комментариев, без русского языка в `.lua`, без дублирования логики и без временных/резервных файлов.
+3. **Проверка в headless Neovim**:
+   - Запускать `PATH="/opt/homebrew/bin:$PATH" nvim --headless "+Lazy load all" +qa` и убеждаться, что код выхода `0` и нет ошибок в `:messages`.
+   - При изменении хоткеев, LSP, Treesitter или UI-поведения — дополнительно проверять их программно в `nvim --headless` (например, `nmap <Space>`, `checkhealth nvim-treesitter`, `vim.lsp.is_enabled(...)`, симуляция сценариев через `nvim_feedkeys`).
+4. **Обязательное обновление `helpdesk/`**:
+   - После любых изменений клавиш, команд, опций, поведения плагинов или добавления/удаления плагинов **обязательно** обновить соответствующие `.md`-файлы в `helpdesk/` (и оглавление `helpdesk/README.md`, если добавлен новый файл или раздел).
+   - Убедиться, что все описания в `helpdesk/` написаны на русском языке, актуальны, не содержат устаревших биндов и отражают все клавиши и частые вопросы по изменённой функциональности.
+   - Если изменились структура, список плагинов или правила работы с конфигом — синхронизировать и `AGENTS.md`.
+5. **Финальная верификация**:
+   - Проверить дерево файлов `~/.config/nvim` (`git status`), отсутствие комментариев (`--`) и не-ASCII символов в `.lua`-файлах.
+
+## Helpdesk
+
+Папка `helpdesk/` содержит подробную русскоязычную справку для пользователя по всем возможностям текущей конфигурации, клавишам и частым вопросам.
+
+- **Структура**: родительская папка задаёт крупный раздел (заголовок), внутри находятся тематические `.md`-файлы (оглавление в `helpdesk/README.md`).
+- **Разделы**:
+  - `Основные-клавиши/` — общие сочетания, окна, буферы и вкладки.
+  - `Дерево-файлов/` — `neo-tree`: навигация, операции с файлами (`%`, `d`, `D`, `R`), поиск и фильтры.
+  - `Поиск/` — `Telescope` и поиск по проекту/буферам.
+  - `Код-и-подсветка/` — LSP (`mason`), автодополнение (`blink.cmp`), Treesitter, Markdown и изображения.
+  - `Частые-вопросы/` — практический FAQ по частым сценариям и решению типовых вопросов.
+- **Требования к поддержке**: любое изменение конфигурации должно сопровождаться актуализацией `helpdesk/` в рамках шага 4 алгоритма выше.
