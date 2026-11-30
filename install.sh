@@ -265,7 +265,7 @@ install_macos() {
     printf "  %s✗%s Homebrew installation failed\n" "$C_RED$C_BOLD" "$C_RESET"
     exit 1
   fi
-  local packages=(neovim git curl tree-sitter-cli ripgrep imagemagick)
+  local packages=(neovim git curl wget unzip node python3 tree-sitter-cli ripgrep imagemagick)
   for pkg in "${packages[@]}"; do
     if brew list --formula "$pkg" >/dev/null 2>&1; then
       printf "  %s✓%s %s %s(already installed)%s\n" "$C_GREEN" "$C_RESET" "$pkg" "$C_DIM" "$C_RESET"
@@ -279,17 +279,17 @@ install_linux() {
   export PATH="$HOME/.local/bin:$PATH"
   if command -v apt-get >/dev/null 2>&1; then
     run_step "Updating apt index" run_priv apt-get update
-    run_step "Installing dependencies via apt" run_priv apt-get install -y git curl tar gzip unzip ripgrep imagemagick gcc
+    run_step "Installing dependencies via apt" run_priv apt-get install -y git curl wget tar gzip unzip ripgrep imagemagick gcc g++ nodejs npm python3 python3-pip python3-venv
   elif command -v pacman >/dev/null 2>&1; then
-    run_step "Installing dependencies via pacman" run_priv pacman -S --needed --noconfirm neovim git curl tar gzip unzip ripgrep imagemagick tree-sitter-cli gcc
+    run_step "Installing dependencies via pacman" run_priv pacman -Sy --needed --noconfirm neovim git curl wget tar gzip unzip ripgrep imagemagick tree-sitter-cli gcc nodejs npm python python-pip
   elif command -v dnf >/dev/null 2>&1; then
-    run_step "Installing dependencies via dnf" run_priv dnf install -y neovim git curl tar gzip unzip ripgrep ImageMagick gcc
+    run_step "Installing dependencies via dnf" run_priv dnf install -y neovim git curl wget tar gzip unzip ripgrep ImageMagick gcc gcc-c++ nodejs npm python3 python3-pip
   elif command -v zypper >/dev/null 2>&1; then
-    run_step "Installing dependencies via zypper" run_priv zypper --non-interactive install neovim git curl tar gzip unzip ripgrep ImageMagick gcc
+    run_step "Installing dependencies via zypper" run_priv zypper --non-interactive install neovim git curl wget tar gzip unzip ripgrep ImageMagick gcc gcc-c++ nodejs npm python3 python3-pip
   elif command -v apk >/dev/null 2>&1; then
-    run_step "Installing dependencies via apk" run_priv apk add --no-cache neovim git curl tar gzip unzip ripgrep imagemagick build-base
+    run_step "Installing dependencies via apk" run_priv apk add --no-cache neovim git curl wget tar gzip unzip ripgrep imagemagick build-base nodejs npm python3 py3-pip
   elif command -v xbps-install >/dev/null 2>&1; then
-    run_step "Installing dependencies via xbps" run_priv xbps-install -Sy neovim git curl tar gzip unzip ripgrep ImageMagick gcc
+    run_step "Installing dependencies via xbps" run_priv xbps-install -Sy neovim git curl wget tar gzip unzip ripgrep ImageMagick gcc nodejs python3 python3-pip
   else
     printf "  %s!%s Unknown distro package manager, verifying required tools...\n" "$C_YELLOW" "$C_RESET"
   fi
@@ -308,7 +308,7 @@ install_linux() {
 }
 
 install_freebsd() {
-  run_step "Installing dependencies via pkg" run_priv pkg install -y neovim git curl ripgrep ImageMagick7 tree-sitter-cli
+  run_step "Installing dependencies via pkg" run_priv pkg install -y neovim git curl wget unzip ripgrep ImageMagick7 tree-sitter-cli node npm python3 py311-pip
 }
 
 install_windows_shell() {
@@ -317,14 +317,14 @@ install_windows_shell() {
     DATA_DIR="$(cygpath -u "$LOCALAPPDATA")/nvim-data"
   fi
   if command -v scoop >/dev/null 2>&1; then
-    run_step "Installing dependencies via scoop" scoop install neovim git curl ripgrep imagemagick tree-sitter
+    run_step "Installing dependencies via scoop" scoop install neovim git curl unzip ripgrep imagemagick tree-sitter nodejs python
   elif command -v winget.exe >/dev/null 2>&1; then
-    local ids=(Neovim.Neovim Git.Git BurntSushi.ripgrep.MSVC ImageMagick.ImageMagick tree-sitter.tree-sitter-cli)
+    local ids=(Neovim.Neovim Git.Git BurntSushi.ripgrep.MSVC ImageMagick.ImageMagick tree-sitter.tree-sitter-cli OpenJS.NodeJS.LTS Python.Python.3.12)
     for id in "${ids[@]}"; do
       run_step "Installing $id via winget" winget.exe install --id "$id" -e --accept-source-agreements --accept-package-agreements
     done
   elif command -v choco.exe >/dev/null 2>&1; then
-    run_step "Installing dependencies via chocolatey" choco.exe install -y neovim git ripgrep imagemagick tree-sitter
+    run_step "Installing dependencies via chocolatey" choco.exe install -y neovim git ripgrep imagemagick tree-sitter nodejs python unzip
   else
     printf "  %s✗%s Install scoop, winget, or chocolatey so dependencies can be installed.\n" "$C_RED$C_BOLD" "$C_RESET"
     exit 1
@@ -334,7 +334,7 @@ install_windows_shell() {
 verify_required_tools() {
   export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
   local missing=()
-  for tool in nvim git curl tar rg; do
+  for tool in nvim git curl tar unzip rg node npm python3; do
     if ! command -v "$tool" >/dev/null 2>&1; then
       missing+=("$tool")
     fi
@@ -428,6 +428,7 @@ sync_plugins_and_parsers() {
   export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
   run_step "Syncing lazy.nvim plugins" nvim --headless "+Lazy! sync" +qa
   run_step "Installing Treesitter parsers" nvim --headless -c 'lua require("nvim-treesitter").install({ "lua", "vim", "vimdoc", "python", "javascript", "typescript", "html", "css", "markdown", "markdown_inline" }):wait(300000)' +qa
+  run_step "Installing Mason LSP servers" nvim --headless -c 'lua require("lazy").load({ plugins = { "mason.nvim" } }); local mr = require("mason-registry"); local pkgs = { "pyright", "typescript-language-server", "html-lsp", "css-lsp", "lua-language-server", "clangd" }; local missing = {}; for _, n in ipairs(pkgs) do if not mr.is_installed(n) then table.insert(missing, n) end end; if #missing > 0 then vim.cmd("MasonInstall " .. table.concat(missing, " ")) end' +qa
 }
 
 main() {

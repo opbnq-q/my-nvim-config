@@ -15,7 +15,7 @@
 
 ## Установка
 
-Скрипт `install.sh` автоматически и обязательно доустанавливает все необходимые зависимости (`neovim >= 0.12`, `git`, `curl`, `tar`, `tree-sitter-cli >= 0.26.1`, `ripgrep`, `imagemagick`, компилятор C), настраивает конфиг, синхронизирует плагины `lazy.nvim` и компилирует парсеры Treesitter.
+Скрипт `install.sh` автоматически и обязательно доустанавливает все необходимые зависимости (`neovim >= 0.12`, `git`, `curl`, `wget`, `tar`, `unzip`, `nodejs`, `npm`, `python3`, `tree-sitter-cli >= 0.26.1`, `ripgrep`, `imagemagick`, компилятор C), настраивает конфиг, синхронизирует плагины `lazy.nvim`, компилирует парсеры Treesitter и предзагружает LSP-серверы через Mason (`pyright`, `ts_ls`, `html`, `cssls`, `lua_ls`, `clangd`).
 
 ### Поддерживаемые системы
 - **macOS** — через Homebrew (если Homebrew не установлен, скрипт установит его сам).
