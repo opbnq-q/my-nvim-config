@@ -28,7 +28,7 @@
 | `grt` | Normal | Перейти к определению типа (`type_definition`) |
 | `grx` | Normal | Запустить CodeLens (`codelens.run`) |
 | `gO` | Normal | Список символов документа (`document_symbol`) |
-| `gq` | Normal / Visual | Форматировать выделение через LSP (`formatexpr`) |
+| `gq` | Normal / Visual | Форматировать весь файл (Normal) или выделение (Visual) через LSP (`=` при отсутствии LSP) |
 | `Ctrl + s` | Insert | Показать подсказку сигнатуры функции (`signature_help`) |
 
 ## Команды Mason и LSP

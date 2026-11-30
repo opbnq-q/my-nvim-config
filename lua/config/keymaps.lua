@@ -127,6 +127,60 @@ vim.keymap.set("n", "ZZ", function()
   delete_buffer(0)
 end, { desc = "Save and close current buffer" })
 
+local function format_code(is_visual)
+  local buf = vim.api.nvim_get_current_buf()
+  if vim.bo[buf].buftype ~= "" or not vim.bo[buf].modifiable then
+    if is_visual then
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "nx", false)
+    end
+    return
+  end
+
+  local clients = vim.lsp.get_clients({ bufnr = buf })
+  local has_range = false
+  local has_full = false
+  for _, c in ipairs(clients) do
+    if c:supports_method("textDocument/rangeFormatting", buf) then
+      has_range = true
+    end
+    if c:supports_method("textDocument/formatting", buf) then
+      has_full = true
+    end
+  end
+
+  if is_visual then
+    if has_range then
+      vim.lsp.buf.format({ bufnr = buf, async = false, timeout_ms = 1000 })
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "nx", false)
+      return
+    end
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "nx", false)
+    if has_full then
+      vim.lsp.buf.format({ bufnr = buf, async = false, timeout_ms = 1000 })
+      return
+    end
+    vim.cmd("normal! gv=")
+    return
+  end
+
+  if has_full then
+    vim.lsp.buf.format({ bufnr = buf, async = false, timeout_ms = 1000 })
+    return
+  end
+
+  local view = vim.fn.winsaveview()
+  vim.cmd("keepjumps normal! gg=G")
+  vim.fn.winrestview(view)
+end
+
+vim.keymap.set("n", "gq", function()
+  format_code(false)
+end, { desc = "Format current buffer" })
+
+vim.keymap.set("x", "gq", function()
+  format_code(true)
+end, { desc = "Format visual selection" })
+
 local scroll_anchors = {}
 
 local function get_mouse_scroll_step()

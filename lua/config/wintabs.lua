@@ -7,10 +7,35 @@ local state = {
   win_clicks = {},
   next_click = 1,
   last_editor_win = nil,
+  prev_editor_win = nil,
 }
 
 local function icon_str(code)
   return vim.fn.nr2char(code)
+end
+
+local function note_editor_focus(win)
+  if state.last_editor_win and state.last_editor_win ~= win and vim.api.nvim_win_is_valid(state.last_editor_win) then
+    state.prev_editor_win = state.last_editor_win
+  end
+  state.last_editor_win = win
+end
+
+local function find_other_editor_win(skip_win)
+  local tab = vim.api.nvim_win_is_valid(skip_win) and vim.api.nvim_win_get_tabpage(skip_win)
+    or vim.api.nvim_get_current_tabpage()
+  local candidates = { state.prev_editor_win, state.last_editor_win }
+  for _, win in ipairs(candidates) do
+    if win and win ~= skip_win and M.is_editor_win(win) and vim.api.nvim_win_get_tabpage(win) == tab then
+      return win
+    end
+  end
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
+    if win ~= skip_win and M.is_editor_win(win) then
+      return win
+    end
+  end
+  return nil
 end
 
 local function is_tab_buf(buf)
@@ -24,6 +49,9 @@ local function is_tab_buf(buf)
   end
   local name = vim.api.nvim_buf_get_name(buf)
   if name == "" and not vim.bo[buf].modified then
+    return false
+  end
+  if name ~= "" and vim.fn.isdirectory(name) == 1 then
     return false
   end
   return true
@@ -210,15 +238,37 @@ local function render_win(win)
   if not M.is_editor_win(win) then
     return
   end
+  if state.pending[win] ~= nil then
+    return
+  end
   clear_win_clicks(win)
+  local cur_buf = vim.api.nvim_win_get_buf(win)
+  if not state.wins[win] then
+    state.wins[win] = {
+      bufs = {},
+      active = nil,
+    }
+  end
   local entry = prune_win(win)
+  if entry and is_tab_buf(cur_buf) then
+    local found = false
+    for _, b in ipairs(entry.bufs) do
+      if b == cur_buf then
+        found = true
+        break
+      end
+    end
+    if not found then
+      table.insert(entry.bufs, cur_buf)
+    end
+    entry.active = cur_buf
+  end
   if not entry or #entry.bufs == 0 then
     vim.wo[win].winbar = ""
     return
   end
 
   local focused = win == vim.api.nvim_get_current_win()
-  local cur_buf = vim.api.nvim_win_get_buf(win)
   local labels = compute_labels(entry.bufs)
   local bar_ind = icon_str(0x258e)
   local sep_char = icon_str(0x2502)
@@ -280,7 +330,7 @@ local function ensure_win(win)
       active = is_tab_buf(cur) and cur or nil,
     }
     if win == vim.api.nvim_get_current_win() then
-      state.last_editor_win = win
+      note_editor_focus(win)
     end
     render_win(win)
     return state.wins[win]
@@ -309,7 +359,7 @@ local function record_buf(win, buf)
       active = is_tab_buf(buf) and buf or nil,
     }
     if win == vim.api.nvim_get_current_win() then
-      state.last_editor_win = win
+      note_editor_focus(win)
     end
     render_win(win)
     return
@@ -332,7 +382,7 @@ local function record_buf(win, buf)
     entry.active = buf
   end
   if win == vim.api.nvim_get_current_win() then
-    state.last_editor_win = win
+    note_editor_focus(win)
   end
   render_win(win)
 end
@@ -401,11 +451,71 @@ function M.close_buf(win, buf)
     end
   end
 
-  if vim.api.nvim_win_get_buf(win) == buf then
-    local replacement = next_buf or vim.api.nvim_create_buf(true, false)
-    vim.api.nvim_win_set_buf(win, replacement)
-    if entry then
-      entry.active = is_tab_buf(replacement) and replacement or nil
+  local function find_neotree_win(tab)
+    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
+      if vim.api.nvim_win_is_valid(w) then
+        local b = vim.api.nvim_win_get_buf(w)
+        if vim.bo[b].filetype == "neo-tree" then
+          return w
+        end
+      end
+    end
+    return nil
+  end
+
+  local cur_in_win = vim.api.nvim_win_get_buf(win)
+  if cur_in_win == buf then
+    if next_buf then
+      vim.api.nvim_win_set_buf(win, next_buf)
+      if entry then
+        entry.active = is_tab_buf(next_buf) and next_buf or nil
+      end
+    else
+      local other_win = find_other_editor_win(win)
+      if other_win then
+        if vim.api.nvim_get_current_win() == win then
+          vim.api.nvim_set_current_win(other_win)
+          note_editor_focus(other_win)
+        end
+        state.wins[win] = nil
+        state.pending[win] = nil
+        clear_win_clicks(win)
+        pcall(vim.api.nvim_win_close, win, true)
+      else
+        local tab = vim.api.nvim_win_get_tabpage(win)
+        local tree_win = find_neotree_win(tab)
+        if not tree_win then
+          pcall(vim.cmd, "Neotree show")
+          tree_win = find_neotree_win(tab)
+        end
+        if tree_win and vim.api.nvim_win_is_valid(tree_win) then
+          vim.api.nvim_set_current_win(tree_win)
+          state.wins[win] = nil
+          state.pending[win] = nil
+          clear_win_clicks(win)
+          if state.last_editor_win == win then
+            state.last_editor_win = nil
+          end
+          if state.prev_editor_win == win then
+            state.prev_editor_win = nil
+          end
+          pcall(vim.api.nvim_win_close, win, true)
+        else
+          local replacement = vim.api.nvim_create_buf(true, false)
+          vim.api.nvim_win_set_buf(win, replacement)
+          if entry then
+            entry.active = nil
+          end
+        end
+      end
+    end
+  elseif entry and #entry.bufs == 0 then
+    local other_win = find_other_editor_win(win)
+    if other_win and not is_tab_buf(cur_in_win) then
+      state.wins[win] = nil
+      state.pending[win] = nil
+      clear_win_clicks(win)
+      pcall(vim.api.nvim_win_close, win, true)
     end
   end
 
@@ -558,7 +668,7 @@ function M.setup()
     callback = function()
       local win = vim.api.nvim_get_current_win()
       if state.pending[win] == nil and M.is_editor_win(win) then
-        state.last_editor_win = win
+        note_editor_focus(win)
       end
       M.refresh()
     end,
@@ -573,12 +683,25 @@ function M.setup()
         if vim.api.nvim_win_get_buf(win) == buf then
           record_buf(win, buf)
         end
+        if vim.api.nvim_buf_is_valid(buf) and not vim.bo[buf].buflisted then
+          vim.schedule(function()
+            M.refresh()
+          end)
+        end
       end
       M.refresh()
     end,
   })
 
-  vim.api.nvim_create_autocmd({ "BufModifiedSet", "BufWritePost" }, {
+  vim.api.nvim_create_autocmd("OptionSet", {
+    group = group,
+    pattern = "buflisted",
+    callback = function()
+      M.refresh()
+    end,
+  })
+
+  vim.api.nvim_create_autocmd({ "BufModifiedSet", "BufWritePost", "BufFilePost" }, {
     group = group,
     callback = function()
       M.refresh()
@@ -597,6 +720,9 @@ function M.setup()
       clear_win_clicks(win)
       if state.last_editor_win == win then
         state.last_editor_win = nil
+      end
+      if state.prev_editor_win == win then
+        state.prev_editor_win = nil
       end
     end,
   })
