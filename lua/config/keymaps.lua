@@ -16,23 +16,35 @@ vim.keymap.set("n", "<leader>q", function()
     vim.cmd("lopen")
   end
 end, { desc = "Toggle diagnostic quickfix list" })
-local function delete_current_buffer()
-  local buf = vim.api.nvim_get_current_buf()
-  if vim.bo[buf].buftype ~= "" then
+local function is_user_buffer(buf)
+  return vim.api.nvim_buf_is_valid(buf)
+    and vim.bo[buf].buflisted
+    and (vim.bo[buf].buftype == "" or vim.bo[buf].filetype == "image_nvim")
+end
+
+local function delete_buffer(buf)
+  if not buf or buf == 0 then
+    buf = vim.api.nvim_get_current_buf()
+  end
+  if not vim.api.nvim_buf_is_valid(buf) then
     return
   end
-  if vim.bo[buf].modified then
+  local is_image = vim.bo[buf].filetype == "image_nvim"
+  if vim.bo[buf].buftype ~= "" and not is_image then
+    return
+  end
+  if not is_image and vim.bo[buf].modified then
     vim.notify("Buffer has unsaved changes", vim.log.levels.WARN)
     return
   end
 
   local alt = vim.fn.bufnr("#")
   local replacement = nil
-  if alt > 0 and alt ~= buf and vim.api.nvim_buf_is_valid(alt) and vim.bo[alt].buflisted and vim.bo[alt].buftype == "" then
+  if alt > 0 and alt ~= buf and is_user_buffer(alt) then
     replacement = alt
   else
     for _, b in ipairs(vim.api.nvim_list_bufs()) do
-      if b ~= buf and vim.api.nvim_buf_is_valid(b) and vim.bo[b].buflisted and vim.bo[b].buftype == "" then
+      if b ~= buf and is_user_buffer(b) then
         replacement = b
         break
       end
@@ -49,12 +61,29 @@ local function delete_current_buffer()
     end
   end
 
-  if vim.api.nvim_buf_is_valid(buf) then
-    vim.api.nvim_buf_delete(buf, { force = false })
+  if is_image then
+    pcall(function()
+      local image_api = require("image")
+      for _, img in ipairs(image_api.get_images({ buffer = buf })) do
+        img:clear()
+      end
+    end)
   end
+
+  if vim.api.nvim_buf_is_valid(buf) then
+    pcall(vim.api.nvim_buf_delete, buf, { force = is_image })
+  end
+
+  pcall(function()
+    require("bufferline.ui").refresh()
+  end)
 end
 
-vim.keymap.set("n", "<leader>bd", delete_current_buffer, { desc = "Delete buffer" })
+_G._nvim_delete_buffer = delete_buffer
+
+vim.keymap.set("n", "<leader>bd", function()
+  delete_buffer(0)
+end, { desc = "Delete buffer" })
 
 local scroll_anchors = {}
 

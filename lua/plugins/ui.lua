@@ -12,6 +12,16 @@ return {
     },
     opts = {
       options = {
+        close_command = function(bufnum)
+          vim.schedule(function()
+            _G._nvim_delete_buffer(bufnum)
+          end)
+        end,
+        right_mouse_command = function(bufnum)
+          vim.schedule(function()
+            _G._nvim_delete_buffer(bufnum)
+          end)
+        end,
         custom_filter = function(buf_number)
           local name = vim.api.nvim_buf_get_name(buf_number)
           if name == "" and not vim.bo[buf_number].modified then
