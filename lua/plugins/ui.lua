@@ -42,10 +42,11 @@ return {
       { "<leader>bl", "<cmd>Neotree toggle buffers right<cr>", desc = "Toggle buffers" },
     },
     opts = {
-      close_if_last_window = true,
+      close_if_last_window = false,
+      popup_border_style = "rounded",
       filesystem = {
         follow_current_file = { enabled = true },
-        hijack_netrw_behavior = "open_current",
+        hijack_netrw_behavior = "open_default",
         window = {
           mappings = {
             ["%"] = {
