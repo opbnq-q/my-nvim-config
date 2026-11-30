@@ -21,8 +21,9 @@ opt.ignorecase = true
 opt.smartcase = true
 
 opt.wrap = false
-opt.scrolloff = 8
-opt.sidescrolloff = 8
+opt.scrolloff = 0
+opt.sidescrolloff = 0
+opt.startofline = false
 opt.signcolumn = "yes"
 opt.cursorline = true
 opt.splitright = true
