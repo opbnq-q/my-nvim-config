@@ -16,6 +16,7 @@ return {
         "css",
         "markdown",
         "markdown_inline",
+        "cmake",
       })
     end,
   },

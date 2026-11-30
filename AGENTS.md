@@ -31,12 +31,12 @@
     - `R` → `rename`
 - **`nvim-treesitter/nvim-treesitter`** (`lua/plugins/treesitter.lua`, ветка `main`):
   - `lazy = false`, `build = ":TSUpdate"`.
-  - Парсеры: `lua`, `vim`, `vimdoc`, `python`, `javascript`, `typescript`, `html`, `css`, `markdown`, `markdown_inline`.
+  - Парсеры: `lua`, `vim`, `vimdoc`, `python`, `javascript`, `typescript`, `html`, `css`, `markdown`, `markdown_inline`, `cmake`.
   - Подсветка запускается через `FileType`-autocmd в `lua/config/autocmds.lua` (`pcall(vim.treesitter.start, args.buf)`).
 - **`williamboman/mason.nvim`, `williamboman/mason-lspconfig.nvim`, `neovim/nvim-lspconfig`** (`lua/plugins/lsp.lua`):
   - Настройка LSP через нативный API Neovim (`vim.lsp.config`) с пробросом `require("blink.cmp").get_lsp_capabilities()` в `vim.lsp.config("*", ...)`.
   - Для `lua_ls` объявлен глобал `vim`.
-  - `ensure_installed`: `pyright`, `ts_ls`, `html`, `cssls`, `lua_ls`, `clangd`.
+  - `ensure_installed`: `pyright`, `ts_ls`, `html`, `cssls`, `lua_ls`, `clangd`, `neocmake`.
 - **`saghen/blink.cmp`** (`lua/plugins/completion.lua`):
   - `version = "*"`, `keymap.preset = "super-tab"`, `appearance.use_nvim_cmp_as_default = true`, `nerd_font_variant = "mono"`.
   - Источники: `lsp`, `path`, `snippets`, `buffer`.

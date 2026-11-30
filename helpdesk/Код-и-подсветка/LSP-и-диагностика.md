@@ -10,6 +10,7 @@
 - `cssls` — CSS
 - `lua_ls` — Lua (настроен с глобалом `vim`)
 - `clangd` — C / C++
+- `neocmake` — CMake (`CMakeLists.txt`, `*.cmake`)
 
 ## Клавиши LSP и диагностики
 
