@@ -61,6 +61,8 @@ local function configure_win(win)
   vim.wo[win].relativenumber = false
   vim.wo[win].signcolumn = "no"
   vim.wo[win].cursorline = false
+  vim.wo[win].foldcolumn = "0"
+  vim.wo[win].foldenable = false
   vim.wo[win].winfixheight = true
   vim.wo[win].winfixbuf = true
 end

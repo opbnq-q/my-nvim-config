@@ -30,8 +30,8 @@
     - `R` → `rename`
 - **`nvim-treesitter/nvim-treesitter`** (`lua/plugins/treesitter.lua`, ветка `main`):
   - `lazy = false`, `build = ":TSUpdate"`.
-  - Парсеры: `lua`, `vim`, `vimdoc`, `python`, `javascript`, `typescript`, `html`, `css`, `markdown`, `markdown_inline`, `cmake`.
-  - Подсветка запускается через `FileType`-autocmd в `lua/config/autocmds.lua` (`pcall(vim.treesitter.start, args.buf)`).
+  - Парсеры: `c`, `cpp`, `lua`, `vim`, `vimdoc`, `python`, `javascript`, `typescript`, `html`, `css`, `markdown`, `markdown_inline`, `cmake`.
+  - Подсветка и сворачивание блоков кода (Treesitter `vim.treesitter.foldexpr`, затем LSP `vim.lsp.foldexpr`, затем `indent` + кликабельная `foldcolumn = "1"`) запускаются через автокоманды в `lua/config/autocmds.lua`.
 - **`williamboman/mason.nvim`, `williamboman/mason-lspconfig.nvim`, `neovim/nvim-lspconfig`** (`lua/plugins/lsp.lua`):
   - Настройка LSP через нативный API Neovim (`vim.lsp.config`) с пробросом `require("blink.cmp").get_lsp_capabilities()` в `vim.lsp.config("*", ...)`.
   - Для `lua_ls` объявлен глобал `vim`.

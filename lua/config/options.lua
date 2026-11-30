@@ -30,3 +30,16 @@ opt.splitright = true
 opt.splitbelow = true
 opt.updatetime = 250
 opt.undofile = true
+
+opt.foldenable = true
+opt.foldlevel = 99
+opt.foldlevelstart = 99
+opt.foldcolumn = "0"
+opt.foldtext = ""
+opt.fillchars:append({
+  foldopen = vim.fn.nr2char(0x25be),
+  foldclose = vim.fn.nr2char(0x25b8),
+  foldinner = vim.fn.nr2char(0x25be),
+  foldsep = " ",
+  fold = " ",
+})
