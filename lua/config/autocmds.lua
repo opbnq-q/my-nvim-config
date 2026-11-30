@@ -1,3 +1,18 @@
+local function set_win_fold(win, enable, col, method, expr)
+  if vim.wo[win].foldenable ~= enable then
+    vim.wo[win].foldenable = enable
+  end
+  if vim.wo[win].foldcolumn ~= col then
+    vim.wo[win].foldcolumn = col
+  end
+  if method and vim.wo[win].foldmethod ~= method then
+    vim.wo[win].foldmethod = method
+  end
+  if expr and vim.wo[win].foldexpr ~= expr then
+    vim.wo[win].foldexpr = expr
+  end
+end
+
 local function apply_win_folding(win, buf)
   if not vim.api.nvim_win_is_valid(win) or not vim.api.nvim_buf_is_valid(buf) then
     return
@@ -5,13 +20,14 @@ local function apply_win_folding(win, buf)
   local bt = vim.bo[buf].buftype
   local ft = vim.bo[buf].filetype
   if bt ~= "" or ft == "image_nvim" or ft == "neo-tree" or ft == "helpdesk" then
-    vim.wo[win].foldenable = false
-    vim.wo[win].foldcolumn = "0"
+    set_win_fold(win, false, "0", nil, nil)
     return
   end
 
-  vim.wo[win].foldenable = true
-  vim.wo[win].foldcolumn = "1"
+  if vim.api.nvim_buf_line_count(buf) > 2500 then
+    set_win_fold(win, true, "1", "indent", nil)
+    return
+  end
 
   local lang = vim.treesitter.language.get_lang(ft) or ft
   local has_ts = false
@@ -20,32 +36,40 @@ local function apply_win_folding(win, buf)
   end
 
   if has_ts then
-    vim.wo[win].foldmethod = "expr"
-    vim.wo[win].foldexpr = "v:lua.vim.treesitter.foldexpr()"
+    set_win_fold(win, true, "1", "expr", "v:lua.vim.treesitter.foldexpr()")
     return
   end
 
   for _, client in ipairs(vim.lsp.get_clients({ bufnr = buf })) do
     if client:supports_method("textDocument/foldingRange", buf) then
-      vim.wo[win].foldmethod = "expr"
-      vim.wo[win].foldexpr = "v:lua.vim.lsp.foldexpr()"
+      set_win_fold(win, true, "1", "expr", "v:lua.vim.lsp.foldexpr()")
       return
     end
   end
 
-  vim.wo[win].foldmethod = "indent"
+  set_win_fold(win, true, "1", "indent", nil)
 end
 
-vim.api.nvim_create_autocmd({ "FileType", "BufWinEnter" }, {
-  group = vim.api.nvim_create_augroup("treesitter_start", { clear = true }),
+local ts_group = vim.api.nvim_create_augroup("treesitter_start", { clear = true })
+
+vim.api.nvim_create_autocmd("FileType", {
+  group = ts_group,
   callback = function(args)
-    pcall(vim.treesitter.start, args.buf)
-    local cur = vim.api.nvim_get_current_win()
-    if vim.api.nvim_win_is_valid(cur) and vim.api.nvim_win_get_buf(cur) == args.buf then
-      apply_win_folding(cur, args.buf)
+    if vim.bo[args.buf].buftype == "" then
+      pcall(vim.treesitter.start, args.buf)
     end
     for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
       apply_win_folding(win, args.buf)
+    end
+  end,
+})
+
+vim.api.nvim_create_autocmd("BufWinEnter", {
+  group = ts_group,
+  callback = function(args)
+    local cur = vim.api.nvim_get_current_win()
+    if vim.api.nvim_win_is_valid(cur) and vim.api.nvim_win_get_buf(cur) == args.buf then
+      apply_win_folding(cur, args.buf)
     end
   end,
 })

@@ -61,7 +61,7 @@
 
 ```text
 ~/.config/nvim/
-├── init.lua                    # Точка входа: options -> keymaps -> autocmds -> lazy -> helpdesk -> terminal -> wintabs -> updater
+├── init.lua                    # Точка входа: options -> keymaps -> autocmds -> lazy -> helpdesk -> terminal -> wintabs -> search_menu -> updater
 ├── install.sh                  # Кроссплатформенный цветной установщик с анимациями и очисткой
 ├── lazy-lock.json              # Зафиксированные ревизии плагинов
 ├── AGENTS.md                   # Инструкция и регламент работы для агентов
@@ -70,19 +70,20 @@
 │   ├── README.md               # Оглавление helpdesk
 │   ├── Основные-клавиши/       # Базовые бинды, окна, буферы и вкладки
 │   ├── Дерево-файлов/          # Управление neo-tree, файлами и фильтрами
-│   ├── Поиск/                  # Поиск в neo-tree, Vim, vimgrep и Helpdesk
+│   ├── Поиск/                  # Единое всплывающее меню поиска/замены, neo-tree и Helpdesk
 │   ├── Терминал/               # Управление группой вкладок терминалов
 │   ├── Код-и-подсветка/        # LSP, blink.cmp, Treesitter, Markdown/image
 │   └── Частые-вопросы/         # FAQ по типичным сценариям и проблемам
 └── lua/
     ├── config/
     │   ├── options.lua         # mapleader, отключение netrw, опции vim.opt
-    │   ├── keymaps.lua         # Глобальные хоткеи, якоря прокрутки и delete_current_buffer (<leader>bd)
-    │   ├── autocmds.lua        # Treesitter start, highlight_yank, очистка пустого [No Name]
+    │   ├── keymaps.lua         # Глобальные хоткеи, якоря прокрутки, ZZ/SS/gq и <leader>bd
+    │   ├── autocmds.lua        # Treesitter start/folding, highlight_yank, очистка пустого [No Name]
     │   ├── lazy.lua            # Bootstrap lazy.nvim и импорт lua/plugins
     │   ├── helpdesk.lua        # Интерактивный readonly-просмотрщик книги helpdesk
     │   ├── terminal.lua        # Группа вкладок терминалов с кликабельными кнопками
     │   ├── wintabs.lua         # Независимая панель вкладок (winbar) для каждого сплита редактора
+    │   ├── search_menu.lua     # Единое всплывающее меню поиска/замены, LSP Rename и GoTo
     │   └── updater.lua         # Команда :Update / :update (переустановка из Git)
     └── plugins/
         ├── colorscheme.lua     # tokyonight.nvim
