@@ -21,6 +21,10 @@ local state = {
   wins = {},
   bufs = {},
   results = {},
+  file_groups = {},
+  result_to_row = {},
+  row_to_result = {},
+  row_to_file_first = {},
   selected = 1,
   header_zones = {},
   search_seq = 0,
@@ -39,6 +43,7 @@ local function setup_highlights()
   vim.api.nvim_set_hl(0, "SearchMenuClose", { fg = "#f7768e", bg = "#24283b", bold = true })
   vim.api.nvim_set_hl(0, "SearchMenuMatch", { fg = "#15161e", bg = "#e0af68", bold = true })
   vim.api.nvim_set_hl(0, "SearchMenuCurrent", { bg = "#2e3c64", bold = true })
+  vim.api.nvim_set_hl(0, "SearchMenuFileHeader", { fg = "#7aa2f7", bg = "#1f2335", bold = true })
   vim.api.nvim_set_hl(0, "SearchMenuMeta", { fg = "#7aa2f7", bold = true })
   vim.api.nvim_set_hl(0, "SearchMenuDim", { fg = "#565f89" })
   vim.api.nvim_set_hl(0, "SearchMenuEditorMatch", { bg = "#3d59a1" })
@@ -207,6 +212,10 @@ function M.close()
   end
   state.open = false
   state.search_seq = state.search_seq + 1
+  state.file_groups = {}
+  state.result_to_row = {}
+  state.row_to_result = {}
+  state.row_to_file_first = {}
   state.preview_key = nil
   state.preview_src = nil
   state.preview_slice_s = nil
@@ -265,36 +274,57 @@ local function compute_geometry()
   }
 end
 
-local function win_border_title()
+local function fit_border_text(segments, max_w)
+  local limit = math.max(8, (max_w or 40) - 4)
+  local chosen = {}
+  local cur_len = 2
+  for _, seg in ipairs(segments) do
+    local sep = #chosen > 0 and 3 or 0
+    if cur_len + sep + #seg <= limit then
+      table.insert(chosen, seg)
+      cur_len = cur_len + sep + #seg
+    elseif #chosen == 0 then
+      table.insert(chosen, seg:sub(1, math.max(4, limit - 2)))
+      break
+    end
+  end
+  return " " .. table.concat(chosen, " | ") .. " "
+end
+
+local function win_border_title(max_w)
   if state.mode == "file" then
-    return " Find in File  (Tab: next box | Up/Down: move | Enter: open | Esc: normal) "
+    return fit_border_text({ "Find in File", "Esc: normal", "Tab: focus", "e: replace" }, max_w)
   elseif state.mode == "project" then
-    return " Find in Project  (Tab: next box | Up/Down: move | Enter: open | Esc: normal) "
+    return fit_border_text({ "Find in Project", "Esc: normal", "Tab: focus", "e: replace" }, max_w)
   elseif state.mode == "rename" then
-    return " New Name (old: " .. (state.old_name ~= "" and state.old_name or "?") .. ")  (Enter: apply | Esc: normal) "
+    local old = state.old_name ~= "" and state.old_name or "?"
+    return fit_border_text({ "New Name (" .. old .. ")", "Esc: normal", "i: edit" }, max_w)
   else
-    return " Filter GoTo / Symbols  (Tab: results | Up/Down: move | Enter: open | Esc: normal) "
+    return fit_border_text({ "Filter GoTo / Symbols", "Esc: normal", "Tab: focus" }, max_w)
   end
 end
 
-local function results_footer()
-  if state.mode == "file" or state.mode == "project" then
-    return " j/k: move | Enter: open | r: replace | R: all | i: edit | /: close "
-  elseif state.mode == "rename" then
-    return " j/k: preview ref | Enter: apply rename | i: edit name | q/Esc//: close "
-  else
-    return " j/k: move | Enter: jump | a/d/f/u/s: filter | i: filter text | /: close "
+local function replace_border_title(max_w)
+  if state.mode == "file" then
+    return fit_border_text({ "Replace", "Alt+r: one", "Alt+a: whole file" }, max_w)
   end
+  return fit_border_text({ "Replace", "Alt+r / Enter: selected file", "Alt+a: all files" }, max_w)
 end
 
-local function preview_footer()
-  if state.mode == "file" or state.mode == "project" then
-    return " Normal: c Case | w Word | x Regex | 1-4 Tabs | Tab: switch | q/Esc: close "
-  elseif state.mode == "rename" then
-    return " 1-4 Tabs | Enter: apply rename | Tab: switch | q/Esc: close "
-  else
-    return " a All | d Decl | f Def | u Refs | s Sym | 1-4 Tabs | q/Esc: close "
+local function results_footer(max_w)
+  if state.mode == "file" then
+    return fit_border_text({ "Up/Down or j/k: match", "Enter: open" }, max_w)
+  elseif state.mode == "project" or state.mode == "rename" or state.mode == "goto" then
+    return fit_border_text({ "j/k: match", "Shift+Up/Down: file", "Enter: open" }, max_w)
   end
+  return fit_border_text({ "j/k: match", "Enter: open" }, max_w)
+end
+
+local function preview_footer(max_w)
+  if state.mode == "file" or state.mode == "project" then
+    return fit_border_text({ "i: find", "Ctrl+c: close", ":help for guide" }, max_w)
+  end
+  return fit_border_text({ "i: input", "Ctrl+c: close", ":help for guide" }, max_w)
 end
 
 local function render_header()
@@ -343,7 +373,7 @@ local function render_header()
     status = string.format(" %d items ", #state.results)
   end
 
-  local close_label = " x Close (q/Esc) "
+  local close_label = " x Close (q) "
   local pad1 = math.max(1, width - cols[1] - #status - #close_label)
   add(1, string.rep(" ", pad1), "Normal")
   add(1, status, "SearchMenuMeta")
@@ -356,14 +386,10 @@ local function render_header()
     add(2, " ", "Normal")
     add(2, " .* Regex (x) ", state.regex and "SearchMenuToggleOn" or "SearchMenuToggleOff", "toggle", "regex")
     add(2, "  ", "Normal")
-    add(2, " < Prev ", "SearchMenuTab", "prev")
-    add(2, " ", "Normal")
-    add(2, " > Next ", "SearchMenuTab", "next")
-    add(2, "  ", "Normal")
     if state.mode == "file" then
-      add(2, " Replace (r) ", "SearchMenuAction", "replace_one")
+      add(2, " Repl 1 (r) ", "SearchMenuAction", "replace_one")
       add(2, " ", "Normal")
-      add(2, " Replace All (R) ", "SearchMenuAction", "replace_all")
+      add(2, " Repl All (R) ", "SearchMenuAction", "replace_all")
     else
       add(2, " Repl File (r) ", "SearchMenuAction", "replace_file")
       add(2, " ", "Normal")
@@ -371,10 +397,6 @@ local function render_header()
     end
   elseif state.mode == "rename" then
     add(2, " Apply Rename (Enter) ", "SearchMenuAction", "apply_rename")
-    add(2, "  ", "Normal")
-    add(2, " < Prev ", "SearchMenuTab", "prev")
-    add(2, " ", "Normal")
-    add(2, " > Next ", "SearchMenuTab", "next")
     add(2, "  ", "Normal")
     local lsp_name = nil
     if valid_buf(state.source_buf) then
@@ -400,10 +422,6 @@ local function render_header()
       add(2, f.label, hl, "goto_filter", f.id)
       add(2, " ", "Normal")
     end
-    add(2, " ", "Normal")
-    add(2, " < Prev ", "SearchMenuTab", "prev")
-    add(2, " ", "Normal")
-    add(2, " > Next ", "SearchMenuTab", "next")
     add(2, " ", "Normal")
     add(2, " Open (Enter) ", "SearchMenuAction", "open_item")
   end
@@ -589,12 +607,72 @@ local function update_preview()
   end
 end
 
+local function item_filepath(item)
+  if item and item.filepath and item.filepath ~= "" then
+    return item.filepath
+  end
+  if valid_buf(state.source_buf) then
+    local name = vim.api.nvim_buf_get_name(state.source_buf)
+    if name ~= "" then
+      return name
+    end
+  end
+  return "[Buffer]"
+end
+
+local function group_results_by_file(items)
+  local order = {}
+  local buckets = {}
+  for _, item in ipairs(items) do
+    local key = item_filepath(item)
+    if not buckets[key] then
+      buckets[key] = {}
+      table.insert(order, key)
+    end
+    table.insert(buckets[key], item)
+  end
+  local grouped = {}
+  for _, key in ipairs(order) do
+    for _, item in ipairs(buckets[key]) do
+      table.insert(grouped, item)
+    end
+  end
+  return grouped
+end
+
+local function resolve_file_icon(devicons_ok, devicons, rel)
+  if not devicons_ok or not rel or rel == "" then
+    return "", nil
+  end
+  local base = vim.fn.fnamemodify(rel, ":t")
+  local ext = vim.fn.fnamemodify(rel, ":e")
+  if ext == "" then
+    ext = nil
+  end
+  local ic, hl = devicons.get_icon(base, ext, { default = false })
+  if not ic and base:sub(1, 1) == "." and #base > 1 then
+    ic, hl = devicons.get_icon(base, base:sub(2), { default = false })
+  end
+  if not ic then
+    ic, hl = devicons.get_icon(base, ext, { default = true })
+  end
+  if not ic then
+    return "", nil
+  end
+  return ic .. " ", hl
+end
+
 local function render_results()
   local rbuf = state.bufs.results
   local rwin = state.wins.results
   if not valid_buf(rbuf) or not valid_win(rwin) then
     return
   end
+
+  state.file_groups = {}
+  state.result_to_row = {}
+  state.row_to_result = {}
+  state.row_to_file_first = {}
 
   if #state.results == 0 then
     state.selected = 1
@@ -617,6 +695,10 @@ local function render_results()
     return
   end
 
+  if state.mode ~= "file" then
+    state.results = group_results_by_file(state.results)
+  end
+
   if state.selected < 1 then
     state.selected = 1
   elseif state.selected > #state.results then
@@ -628,38 +710,17 @@ local function render_results()
   local devicons_ok, devicons = pcall(require, "nvim-web-devicons")
   local root = get_project_root()
 
-  for i, item in ipairs(state.results) do
-    local prefix = ""
-    local meta_end = 0
-    if state.mode == "file" then
-      prefix = string.format("L%d:%d  ", item.lnum, (item.col or 0) + 1)
-      meta_end = #prefix
-    else
-      local rel = item.filepath or ""
-      if rel:sub(1, #root + 1) == root .. "/" then
-        rel = rel:sub(#root + 2)
-      elseif rel ~= "" then
-        rel = vim.fn.fnamemodify(rel, ":~:.")
-      end
-      local icon_part = ""
-      if devicons_ok and rel ~= "" then
-        local base = vim.fn.fnamemodify(rel, ":t")
-        local ext = vim.fn.fnamemodify(rel, ":e")
-        local ic = devicons.get_icon(base, ext, { default = true })
-        if ic then
-          icon_part = ic .. " "
-        end
-      end
-      local tag = item.kind and ("[" .. item.kind .. "] ") or ""
-      prefix = string.format("%s%s%s:%d  ", tag, icon_part, rel, item.lnum or 1)
-      meta_end = #prefix
-    end
-
+  local function append_match_row(item, idx, indent)
+    local tag = item.kind and ("[" .. item.kind .. "] ") or ""
+    local prefix = string.format("%s%sL%d:%d  ", indent, tag, item.lnum or 1, (item.col or 0) + 1)
+    local meta_end = #prefix
     local raw_text = item.text or ""
     local trimmed_leading = raw_text:match("^%s*") or ""
     local snippet = raw_text:sub(#trimmed_leading + 1):gsub("\r", "")
-    local line = prefix .. snippet
-    table.insert(lines, line)
+    table.insert(lines, prefix .. snippet)
+    local row = #lines
+    state.result_to_row[idx] = row
+    state.row_to_result[row] = idx
 
     local m_start = nil
     local m_end = nil
@@ -671,7 +732,64 @@ local function render_results()
         m_end = meta_end + math.min(#snippet, rel_e)
       end
     end
-    table.insert(marks, { row = i - 1, meta_end = meta_end, ms = m_start, me = m_end })
+    table.insert(marks, { row = row - 1, meta_end = meta_end, ms = m_start, me = m_end })
+  end
+
+  if state.mode == "file" then
+    table.insert(state.file_groups, {
+      filepath = item_filepath(state.results[1]),
+      start_idx = 1,
+      end_idx = #state.results,
+      header_row = nil,
+    })
+    for i, item in ipairs(state.results) do
+      append_match_row(item, i, "")
+    end
+  else
+    local chevron = vim.fn.nr2char(0x25be) .. " "
+    local i = 1
+    while i <= #state.results do
+      local fp = item_filepath(state.results[i])
+      local j = i
+      while j < #state.results and item_filepath(state.results[j + 1]) == fp do
+        j = j + 1
+      end
+      local rel = fp
+      if rel:sub(1, #root + 1) == root .. "/" then
+        rel = rel:sub(#root + 2)
+      elseif rel ~= "" and rel ~= "[Buffer]" then
+        rel = vim.fn.fnamemodify(rel, ":~:.")
+      end
+      local icon_part, icon_hl = resolve_file_icon(devicons_ok, devicons, rel)
+      local count_part = string.format(" (%d)", j - i + 1)
+      local hline = chevron .. icon_part .. rel .. count_part
+      table.insert(lines, hline)
+      local hrow = #lines
+      state.row_to_file_first[hrow] = i
+      table.insert(state.file_groups, {
+        filepath = fp,
+        start_idx = i,
+        end_idx = j,
+        header_row = hrow,
+      })
+      local icon_s = #chevron
+      local icon_e = icon_s + #icon_part
+      local cnt_s = #hline - #count_part
+      table.insert(marks, {
+        row = hrow - 1,
+        header = true,
+        line_len = #hline,
+        icon_s = icon_s,
+        icon_e = icon_e,
+        icon_hl = icon_hl,
+        cnt_s = cnt_s,
+        cnt_e = #hline,
+      })
+      for idx = i, j do
+        append_match_row(state.results[idx], idx, "    ")
+      end
+      i = j + 1
+    end
   end
 
   vim.bo[rbuf].modifiable = true
@@ -680,21 +798,40 @@ local function render_results()
 
   vim.api.nvim_buf_clear_namespace(rbuf, ns_results, 0, -1)
   for _, m in ipairs(marks) do
-    if m.meta_end > 0 then
+    if m.header then
       vim.api.nvim_buf_set_extmark(rbuf, ns_results, m.row, 0, {
-        end_col = m.meta_end,
-        hl_group = "SearchMenuMeta",
+        end_col = m.line_len,
+        hl_group = "SearchMenuFileHeader",
+        hl_eol = true,
       })
-    end
-    if m.ms and m.me and m.me > m.ms and m.me <= #lines[m.row + 1] then
-      vim.api.nvim_buf_set_extmark(rbuf, ns_results, m.row, m.ms, {
-        end_col = m.me,
-        hl_group = "SearchMenuMatch",
+      if m.icon_hl and m.icon_e > m.icon_s then
+        vim.api.nvim_buf_set_extmark(rbuf, ns_results, m.row, m.icon_s, {
+          end_col = m.icon_e,
+          hl_group = m.icon_hl,
+        })
+      end
+      vim.api.nvim_buf_set_extmark(rbuf, ns_results, m.row, m.cnt_s, {
+        end_col = m.cnt_e,
+        hl_group = "SearchMenuDim",
       })
+    else
+      if m.meta_end > 0 then
+        vim.api.nvim_buf_set_extmark(rbuf, ns_results, m.row, 0, {
+          end_col = m.meta_end,
+          hl_group = "SearchMenuMeta",
+        })
+      end
+      if m.ms and m.me and m.me > m.ms and m.me <= #lines[m.row + 1] then
+        vim.api.nvim_buf_set_extmark(rbuf, ns_results, m.row, m.ms, {
+          end_col = m.me,
+          hl_group = "SearchMenuMatch",
+        })
+      end
     end
   end
 
-  pcall(vim.api.nvim_win_set_cursor, rwin, { state.selected, 0 })
+  local cur_row = state.result_to_row[state.selected] or 1
+  pcall(vim.api.nvim_win_set_cursor, rwin, { cur_row, 0 })
   render_header()
   update_preview()
 end
@@ -710,11 +847,44 @@ local function select_index(idx)
   end
   state.selected = idx
   local rwin = state.wins.results
+  local row = state.result_to_row[state.selected] or state.selected
   if valid_win(rwin) then
-    pcall(vim.api.nvim_win_set_cursor, rwin, { state.selected, 0 })
+    pcall(vim.api.nvim_win_set_cursor, rwin, { row, 0 })
+    for _, g in ipairs(state.file_groups) do
+      if g.start_idx == state.selected and g.header_row then
+        vim.api.nvim_win_call(rwin, function()
+          local view = vim.fn.winsaveview()
+          if view.topline > g.header_row then
+            view.topline = g.header_row
+            vim.fn.winrestview(view)
+          end
+        end)
+        break
+      end
+    end
   end
   render_header()
   update_preview()
+end
+
+local function jump_file_group(step)
+  local n = #state.file_groups
+  if n == 0 then
+    return
+  end
+  if n == 1 then
+    select_index(step > 0 and 1 or #state.results)
+    return
+  end
+  local cur_g = 1
+  for gi, g in ipairs(state.file_groups) do
+    if state.selected >= g.start_idx and state.selected <= g.end_idx then
+      cur_g = gi
+      break
+    end
+  end
+  local next_g = ((cur_g - 1 + step) % n) + 1
+  select_index(state.file_groups[next_g].start_idx)
 end
 
 local function jump_to_item(item)
@@ -842,6 +1012,7 @@ local function run_project_search()
     cmd = {
       rg,
       "--vimgrep",
+      "--hidden",
       "--no-heading",
       "--color=never",
       "--max-count=150",
@@ -849,6 +1020,9 @@ local function run_project_search()
       "--max-columns=300",
       "--max-columns-preview",
       "--glob=!.git",
+      "--glob=!.nuxt",
+      "--glob=!.output",
+      "--glob=!dist",
       "--glob=!build",
       "--glob=!CMakeFiles",
       "--glob=!node_modules",
@@ -868,6 +1042,9 @@ local function run_project_search()
       "grep",
       "-rn",
       "--exclude-dir=.git",
+      "--exclude-dir=.nuxt",
+      "--exclude-dir=.output",
+      "--exclude-dir=dist",
       "--exclude-dir=build",
       "--exclude-dir=CMakeFiles",
       "--exclude-dir=node_modules",
@@ -1373,7 +1550,7 @@ local function relayout()
       col = g.col,
       width = g.total_w,
       height = 1,
-      title = win_border_title(),
+      title = win_border_title(g.total_w),
       title_pos = "left",
     })
   end
@@ -1392,7 +1569,7 @@ local function relayout()
         width = g.total_w,
         height = 1,
         border = "rounded",
-        title = " Replace  (r / Alt+r: replace one | R / Alt+a: replace all) ",
+        title = replace_border_title(g.total_w),
         title_pos = "left",
         style = "minimal",
       })
@@ -1404,6 +1581,8 @@ local function relayout()
         col = g.col,
         width = g.total_w,
         height = 1,
+        title = replace_border_title(g.total_w),
+        title_pos = "left",
       })
     end
   elseif valid_win(state.wins.replace) then
@@ -1417,7 +1596,7 @@ local function relayout()
       col = g.col,
       width = g.left_w,
       height = g.body_h,
-      footer = results_footer(),
+      footer = results_footer(g.left_w),
       footer_pos = "left",
     })
   end
@@ -1428,7 +1607,7 @@ local function relayout()
       col = g.right_col,
       width = g.right_w,
       height = g.body_h,
-      footer = preview_footer(),
+      footer = preview_footer(g.right_w),
       footer_pos = "left",
     })
   end
@@ -1474,16 +1653,15 @@ local function switch_mode(new_mode, opts)
     if valid_win(state.wins.results) then
       vim.api.nvim_set_current_win(state.wins.results)
     end
+  elseif opts.keep_normal then
+    vim.cmd("stopinsert")
+    focus_input("find", false)
   else
     focus_input("find", true)
   end
 end
 
-local function handle_header_click()
-  local pos = vim.fn.getmousepos()
-  if pos.winid ~= state.wins.header then
-    return
-  end
+local function handle_header_click_at(pos)
   local line_nr = pos.line or 1
   local col = math.max(0, (pos.column or 1) - 1)
   local row_zones = state.header_zones[line_nr]
@@ -1496,10 +1674,6 @@ local function handle_header_click()
         M.close()
       elseif z.action == "mode" then
         switch_mode(z.arg)
-      elseif z.action == "prev" then
-        select_index(state.selected - 1)
-      elseif z.action == "next" then
-        select_index(state.selected + 1)
       elseif z.action == "open_item" then
         jump_to_item(state.results[state.selected])
       elseif z.action == "toggle" then
@@ -1536,6 +1710,55 @@ local function handle_header_click()
   end
 end
 
+local function handle_menu_mouse(is_double)
+  local pos = vim.fn.getmousepos()
+  if pos.winid == state.wins.header then
+    handle_header_click_at(pos)
+    return
+  end
+  if pos.winid == state.wins.results then
+    vim.cmd("stopinsert")
+    if valid_win(state.wins.results) then
+      vim.api.nvim_set_current_win(state.wins.results)
+    end
+    local target_idx = state.row_to_result[pos.line] or state.row_to_file_first[pos.line]
+    if target_idx then
+      select_index(target_idx)
+      if is_double then
+        if state.mode == "rename" then
+          apply_lsp_rename()
+        else
+          jump_to_item(state.results[state.selected])
+        end
+      end
+    end
+    return
+  end
+  if pos.winid == state.wins.find or pos.winid == state.wins.replace then
+    local target = pos.winid == state.wins.replace and "replace" or "find"
+    if vim.api.nvim_get_current_win() ~= pos.winid then
+      focus_input(target, true)
+    elseif pos.line >= 1 and pos.column >= 1 then
+      pcall(vim.api.nvim_win_set_cursor, pos.winid, { pos.line, math.max(0, pos.column - 1) })
+    end
+    return
+  end
+  if pos.winid == state.wins.preview then
+    vim.cmd("stopinsert")
+    if valid_win(state.wins.preview) then
+      vim.api.nvim_set_current_win(state.wins.preview)
+      if pos.line >= 1 and pos.column >= 1 then
+        pcall(vim.api.nvim_win_set_cursor, pos.winid, { pos.line, math.max(0, pos.column - 1) })
+      end
+    end
+    return
+  end
+  if pos.winid and vim.api.nvim_win_is_valid(pos.winid) then
+    vim.cmd("stopinsert")
+    pcall(vim.api.nvim_set_current_win, pos.winid)
+  end
+end
+
 local function cycle_focus(step)
   local order = { "find" }
   if valid_win(state.wins.replace) then
@@ -1561,121 +1784,25 @@ local function cycle_focus(step)
   end
 end
 
-bind_input_keys = function(buf, key_name)
+local function bind_common_normal_keys(buf, insert_target)
   local opts = { buffer = buf, nowait = true }
-  vim.keymap.set("i", "<Tab>", function()
-    cycle_focus(1)
-  end, opts)
+  vim.keymap.set("n", "q", M.close, opts)
+  vim.keymap.set("n", "/", M.close, opts)
+  vim.keymap.set({ "i", "n" }, "<C-c>", M.close, opts)
+  vim.keymap.set("n", "<Esc>", "<Nop>", opts)
   vim.keymap.set("n", "<Tab>", function()
     cycle_focus(1)
-  end, opts)
-  vim.keymap.set("i", "<S-Tab>", function()
-    cycle_focus(-1)
   end, opts)
   vim.keymap.set("n", "<S-Tab>", function()
     cycle_focus(-1)
   end, opts)
-  vim.keymap.set({ "i", "n" }, "<Down>", function()
-    select_index(state.selected + 1)
-  end, opts)
-  vim.keymap.set({ "i", "n" }, "<Up>", function()
-    select_index(state.selected - 1)
-  end, opts)
-  vim.keymap.set("i", "<C-n>", function()
-    select_index(state.selected + 1)
-  end, opts)
-  vim.keymap.set("i", "<C-p>", function()
-    select_index(state.selected - 1)
-  end, opts)
-  vim.keymap.set({ "i", "n" }, "<CR>", function()
-    if state.mode == "rename" then
-      apply_lsp_rename()
-    elseif state.mode == "file" and key_name == "replace" then
-      replace_current_in_file()
-    else
-      jump_to_item(state.results[state.selected])
-    end
-  end, opts)
-  vim.keymap.set({ "i", "n" }, "<M-r>", function()
-    if state.mode == "file" then
-      replace_current_in_file()
-    elseif state.mode == "project" then
-      replace_in_project_files(true)
-    end
-  end, opts)
-  vim.keymap.set({ "i", "n" }, "<M-a>", function()
-    if state.mode == "file" then
-      replace_all_in_file()
-    elseif state.mode == "project" then
-      replace_in_project_files(false)
-    elseif state.mode == "rename" then
-      apply_lsp_rename()
-    end
-  end, opts)
-  vim.keymap.set("n", "q", M.close, opts)
-  vim.keymap.set("n", "/", M.close, opts)
-  vim.keymap.set("n", "<Esc>", M.close, opts)
-  vim.keymap.set("n", "1", function()
-    switch_mode("file")
-  end, opts)
-  vim.keymap.set("n", "2", function()
-    switch_mode("project")
-  end, opts)
-  vim.keymap.set("n", "3", function()
-    switch_mode("rename")
-  end, opts)
-  vim.keymap.set("n", "4", function()
-    switch_mode("goto")
-  end, opts)
-  vim.keymap.set("n", "c", function()
-    state.case_sensitive = not state.case_sensitive
-    trigger_search(true)
-  end, opts)
-  vim.keymap.set("n", "w", function()
-    state.whole_word = not state.whole_word
-    trigger_search(true)
-  end, opts)
-  vim.keymap.set("n", "x", function()
-    state.regex = not state.regex
-    trigger_search(true)
-  end, opts)
-  vim.keymap.set("n", "r", function()
-    if state.mode == "file" then
-      replace_current_in_file()
-    elseif state.mode == "project" then
-      replace_in_project_files(true)
-    elseif state.mode == "rename" then
-      apply_lsp_rename()
-    end
-  end, opts)
-  vim.keymap.set("n", "R", function()
-    if state.mode == "file" then
-      replace_all_in_file()
-    elseif state.mode == "project" then
-      replace_in_project_files(false)
-    elseif state.mode == "rename" then
-      apply_lsp_rename()
-    end
-  end, opts)
-
-  vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
-    group = state.augroup,
-    buffer = buf,
-    callback = function()
-      if state.open and key_name == "find" then
-        trigger_search(false)
-      end
-    end,
-  })
-end
-
-local function bind_nav_keys(buf)
-  local opts = { buffer = buf, nowait = true }
-  vim.keymap.set("n", "q", M.close, opts)
-  vim.keymap.set("n", "<Esc>", M.close, opts)
-  vim.keymap.set("n", "/", M.close, opts)
   vim.keymap.set("n", "i", function()
-    focus_input("find", true)
+    focus_input(insert_target or "find", true)
+  end, opts)
+  vim.keymap.set("n", "e", function()
+    if state.mode == "file" or state.mode == "project" then
+      focus_input("replace", true)
+    end
   end, opts)
   vim.keymap.set("n", "f", function()
     if state.mode == "goto" then
@@ -1729,23 +1856,17 @@ local function bind_nav_keys(buf)
       end
     end
   end, opts)
-  vim.keymap.set("n", "<Tab>", function()
-    cycle_focus(1)
-  end, opts)
-  vim.keymap.set("n", "<S-Tab>", function()
-    cycle_focus(-1)
-  end, opts)
   vim.keymap.set("n", "1", function()
-    switch_mode("file")
+    switch_mode("file", { keep_normal = true })
   end, opts)
   vim.keymap.set("n", "2", function()
-    switch_mode("project")
+    switch_mode("project", { keep_normal = true })
   end, opts)
   vim.keymap.set("n", "3", function()
-    switch_mode("rename")
+    switch_mode("rename", { keep_normal = true })
   end, opts)
   vim.keymap.set("n", "4", function()
-    switch_mode("goto")
+    switch_mode("goto", { keep_normal = true })
   end, opts)
   vim.keymap.set("n", "c", function()
     state.case_sensitive = not state.case_sensitive
@@ -1770,6 +1891,24 @@ local function bind_nav_keys(buf)
       focus_input("replace", true)
     end
   end, opts)
+  vim.keymap.set({ "n", "i" }, "<S-Down>", function()
+    jump_file_group(1)
+  end, opts)
+  vim.keymap.set({ "n", "i" }, "<S-Up>", function()
+    jump_file_group(-1)
+  end, opts)
+  vim.keymap.set({ "n", "i" }, "<LeftMouse>", function()
+    handle_menu_mouse(false)
+  end, opts)
+  vim.keymap.set({ "n", "i" }, "<2-LeftMouse>", function()
+    handle_menu_mouse(true)
+  end, opts)
+  vim.keymap.set({ "n", "i" }, "<3-LeftMouse>", function()
+    handle_menu_mouse(false)
+  end, opts)
+  vim.keymap.set({ "n", "i" }, "<4-LeftMouse>", function()
+    handle_menu_mouse(false)
+  end, opts)
   vim.keymap.set("n", "R", function()
     if state.mode == "file" then
       replace_all_in_file()
@@ -1778,6 +1917,77 @@ local function bind_nav_keys(buf)
     elseif state.mode == "rename" then
       apply_lsp_rename()
     end
+  end, opts)
+end
+
+bind_input_keys = function(buf, key_name)
+  local opts = { buffer = buf, nowait = true }
+  bind_common_normal_keys(buf, key_name)
+  vim.keymap.set("i", "<Tab>", function()
+    cycle_focus(1)
+  end, opts)
+  vim.keymap.set("i", "<S-Tab>", function()
+    cycle_focus(-1)
+  end, opts)
+  vim.keymap.set({ "i", "n" }, "<Down>", function()
+    select_index(state.selected + 1)
+  end, opts)
+  vim.keymap.set({ "i", "n" }, "<Up>", function()
+    select_index(state.selected - 1)
+  end, opts)
+  vim.keymap.set("i", "<C-n>", function()
+    select_index(state.selected + 1)
+  end, opts)
+  vim.keymap.set("i", "<C-p>", function()
+    select_index(state.selected - 1)
+  end, opts)
+  vim.keymap.set({ "i", "n" }, "<CR>", function()
+    if state.mode == "rename" then
+      apply_lsp_rename()
+    elseif state.mode == "file" and key_name == "replace" then
+      replace_current_in_file()
+    elseif state.mode == "project" and key_name == "replace" then
+      replace_in_project_files(true)
+    else
+      jump_to_item(state.results[state.selected])
+    end
+  end, opts)
+  vim.keymap.set({ "i", "n" }, "<M-r>", function()
+    if state.mode == "file" then
+      replace_current_in_file()
+    elseif state.mode == "project" then
+      replace_in_project_files(true)
+    end
+  end, opts)
+  vim.keymap.set({ "i", "n" }, "<M-a>", function()
+    if state.mode == "file" then
+      replace_all_in_file()
+    elseif state.mode == "project" then
+      replace_in_project_files(false)
+    elseif state.mode == "rename" then
+      apply_lsp_rename()
+    end
+  end, opts)
+
+  vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
+    group = state.augroup,
+    buffer = buf,
+    callback = function()
+      if state.open and key_name == "find" then
+        trigger_search(false)
+      end
+    end,
+  })
+end
+
+local function bind_nav_keys(buf)
+  bind_common_normal_keys(buf, "find")
+  local opts = { buffer = buf, nowait = true }
+  vim.keymap.set("n", "<S-Right>", function()
+    jump_file_group(1)
+  end, opts)
+  vim.keymap.set("n", "<S-Left>", function()
+    jump_file_group(-1)
   end, opts)
 end
 
@@ -1871,7 +2081,7 @@ function M.open(mode, opts)
     width = g.total_w,
     height = 1,
     border = "rounded",
-    title = win_border_title(),
+    title = win_border_title(g.total_w),
     title_pos = "left",
     style = "minimal",
   })
@@ -1885,7 +2095,7 @@ function M.open(mode, opts)
       width = g.total_w,
       height = 1,
       border = "rounded",
-      title = " Replace  (r / Alt+r: replace one | R / Alt+a: replace all) ",
+      title = replace_border_title(g.total_w),
       title_pos = "left",
       style = "minimal",
     })
@@ -1901,7 +2111,7 @@ function M.open(mode, opts)
     border = "rounded",
     title = " Results ",
     title_pos = "left",
-    footer = results_footer(),
+    footer = results_footer(g.left_w),
     footer_pos = "left",
     style = "minimal",
   })
@@ -1918,7 +2128,7 @@ function M.open(mode, opts)
     border = "rounded",
     title = " Preview ",
     title_pos = "left",
-    footer = preview_footer(),
+    footer = preview_footer(g.right_w),
     footer_pos = "left",
     style = "minimal",
   })
@@ -1936,33 +2146,11 @@ function M.open(mode, opts)
   bind_nav_keys(state.bufs.results)
   bind_nav_keys(state.bufs.preview)
 
-  vim.keymap.set("n", "<LeftMouse>", handle_header_click, { buffer = state.bufs.header, nowait = true })
-
   vim.keymap.set("n", "<CR>", function()
     if state.mode == "rename" then
       apply_lsp_rename()
     else
       jump_to_item(state.results[state.selected])
-    end
-  end, { buffer = state.bufs.results, nowait = true })
-
-  vim.keymap.set("n", "<LeftMouse>", function()
-    local pos = vim.fn.getmousepos()
-    if pos.winid == state.wins.results and pos.line >= 1 and pos.line <= #state.results then
-      vim.api.nvim_set_current_win(state.wins.results)
-      select_index(pos.line)
-    end
-  end, { buffer = state.bufs.results, nowait = true })
-
-  vim.keymap.set("n", "<2-LeftMouse>", function()
-    local pos = vim.fn.getmousepos()
-    if pos.winid == state.wins.results and pos.line >= 1 and pos.line <= #state.results then
-      state.selected = pos.line
-      if state.mode == "rename" then
-        apply_lsp_rename()
-      else
-        jump_to_item(state.results[state.selected])
-      end
     end
   end, { buffer = state.bufs.results, nowait = true })
 
@@ -1974,8 +2162,9 @@ function M.open(mode, opts)
         return
       end
       local row = vim.api.nvim_win_get_cursor(state.wins.results)[1]
-      if row >= 1 and row <= #state.results and row ~= state.selected then
-        state.selected = row
+      local mapped = state.row_to_result[row] or state.row_to_file_first[row]
+      if mapped and mapped ~= state.selected then
+        state.selected = mapped
         render_header()
         update_preview()
       end

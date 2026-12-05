@@ -22,7 +22,7 @@
   - `lazy = false`, зависимости: `plenary.nvim`, `nvim-web-devicons`, `nui.nvim`.
   - Хоткеи: `<leader>e` (`Neotree toggle`), `<leader>bl` (`Neotree toggle buffers right`).
   - `close_if_last_window = false` (чтобы закрытие floating-окон вроде `Search:` не завершало Neovim), `popup_border_style = "rounded"`, `window.width = 30`.
-  - `filesystem.hijack_netrw_behavior = "open_default"`, `follow_current_file.enabled = true`, `use_libuv_file_watcher = true`.
+  - `filesystem.hijack_netrw_behavior = "open_default"`, `follow_current_file.enabled = true`, `use_libuv_file_watcher = true`, `filtered_items` показывает все скрытые файлы, папки и `.gitignore`-элементы; в `lua/config/autocmds.lua` убирается пустая/служебная `statusline` у `neo-tree` и `nofile`-окон.
   - Кастомные бинды в `filesystem.window.mappings`:
     - `%` → `add` (`show_path = "relative"`, поддерживает `path/filename.ext`)
     - `d` → `add_directory` (`show_path = "relative"`)
@@ -30,12 +30,12 @@
     - `R` → `rename`
 - **`nvim-treesitter/nvim-treesitter`** (`lua/plugins/treesitter.lua`, ветка `main`):
   - `lazy = false`, `build = ":TSUpdate"`.
-  - Парсеры: `c`, `cpp`, `lua`, `vim`, `vimdoc`, `python`, `javascript`, `typescript`, `html`, `css`, `markdown`, `markdown_inline`, `cmake`.
+  - Парсеры: `c`, `cpp`, `lua`, `vim`, `vimdoc`, `python`, `javascript`, `typescript`, `tsx`, `vue`, `html`, `css`, `scss`, `json`, `markdown`, `markdown_inline`, `cmake`.
   - Подсветка и сворачивание блоков кода (Treesitter `vim.treesitter.foldexpr`, затем LSP `vim.lsp.foldexpr`, затем `indent` + кликабельная `foldcolumn = "1"`) запускаются через автокоманды в `lua/config/autocmds.lua`.
 - **`williamboman/mason.nvim`, `williamboman/mason-lspconfig.nvim`, `neovim/nvim-lspconfig`** (`lua/plugins/lsp.lua`):
   - Настройка LSP через нативный API Neovim (`vim.lsp.config`) с пробросом `require("blink.cmp").get_lsp_capabilities()` в `vim.lsp.config("*", ...)`.
-  - Для `lua_ls` объявлен глобал `vim`.
-  - `ensure_installed`: `pyright`, `ts_ls`, `html`, `cssls`, `lua_ls`, `clangd`, `neocmake`.
+  - Для `lua_ls` объявлен глобал `vim`; `vtsls` настроен с `@vue/typescript-plugin` и `vue_ls` (гибридный режим для Vue 3 и Nuxt), `automatic_enable.exclude = { "ts_ls" }`.
+  - `ensure_installed`: `pyright`, `vtsls`, `vue_ls`, `html`, `cssls`, `tailwindcss`, `jsonls`, `lua_ls`, `clangd`, `neocmake`.
 - **`saghen/blink.cmp`** (`lua/plugins/completion.lua`):
   - `version = "*"`, `keymap.preset = "super-tab"`, `appearance.use_nvim_cmp_as_default = true`, `nerd_font_variant = "mono"`.
   - Источники: `lsp`, `path`, `snippets`, `buffer`.

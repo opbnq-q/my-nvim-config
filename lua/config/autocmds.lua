@@ -21,7 +21,16 @@ local function apply_win_folding(win, buf)
   local ft = vim.bo[buf].filetype
   if bt ~= "" or ft == "image_nvim" or ft == "neo-tree" or ft == "helpdesk" then
     set_win_fold(win, false, "0", nil, nil)
+    if bt ~= "terminal" and vim.api.nvim_win_get_config(win).relative == "" then
+      if vim.wo[win].statusline ~= "%#Normal#%=" then
+        vim.wo[win].statusline = "%#Normal#%="
+      end
+    end
     return
+  end
+
+  if vim.api.nvim_win_get_config(win).relative == "" and vim.wo[win].statusline == "%#Normal#%=" then
+    vim.wo[win].statusline = ""
   end
 
   if vim.api.nvim_buf_line_count(buf) > 2500 then
@@ -64,7 +73,7 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
 })
 
-vim.api.nvim_create_autocmd("BufWinEnter", {
+vim.api.nvim_create_autocmd({ "BufWinEnter", "WinEnter" }, {
   group = ts_group,
   callback = function(args)
     local cur = vim.api.nvim_get_current_win()

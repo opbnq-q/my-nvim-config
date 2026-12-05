@@ -224,7 +224,22 @@ local function get_icon(buf, active)
   local name = vim.api.nvim_buf_get_name(buf)
   local base = name ~= "" and vim.fn.fnamemodify(name, ":t") or ""
   local ext = name ~= "" and vim.fn.fnamemodify(name, ":e") or ""
-  local icon, hl = devicons.get_icon(base, ext, { default = true })
+  if ext == "" then
+    ext = nil
+  end
+  local icon, hl = devicons.get_icon(base, ext, { default = false })
+  if not icon and base:sub(1, 1) == "." and #base > 1 then
+    icon, hl = devicons.get_icon(base, base:sub(2), { default = false })
+  end
+  if not icon and buf and vim.api.nvim_buf_is_valid(buf) then
+    local ft = vim.bo[buf].filetype
+    if ft and ft ~= "" then
+      icon, hl = devicons.get_icon_by_filetype(ft, { default = false })
+    end
+  end
+  if not icon then
+    icon, hl = devicons.get_icon(base, ext, { default = true })
+  end
   if not icon then
     return "", ""
   end

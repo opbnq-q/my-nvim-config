@@ -455,8 +455,8 @@ place_config() {
 sync_plugins_and_parsers() {
   export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
   run_step "Syncing lazy.nvim plugins" nvim --headless "+Lazy! sync" +qa
-  run_step "Installing Treesitter parsers" nvim --headless -c 'lua require("nvim-treesitter").install({ "lua", "vim", "vimdoc", "python", "javascript", "typescript", "html", "css", "markdown", "markdown_inline", "cmake" }):wait(300000)' +qa
-  run_step "Installing Mason LSP servers" nvim --headless -c 'lua require("lazy").load({ plugins = { "mason.nvim" } }); local mr = require("mason-registry"); local pkgs = { "pyright", "typescript-language-server", "html-lsp", "css-lsp", "lua-language-server", "clangd", "neocmakelsp" }; local missing = {}; for _, n in ipairs(pkgs) do if not mr.is_installed(n) then table.insert(missing, n) end end; if #missing > 0 then vim.cmd("MasonInstall " .. table.concat(missing, " ")) end' +qa
+  run_step "Installing Treesitter parsers" nvim --headless -c 'lua require("nvim-treesitter").install({ "c", "cpp", "lua", "vim", "vimdoc", "python", "javascript", "typescript", "tsx", "vue", "html", "css", "scss", "json", "markdown", "markdown_inline", "cmake" }):wait(300000)' +qa
+  run_step "Installing Mason LSP servers" nvim --headless -c 'lua require("lazy").load({ plugins = { "mason.nvim" } }); local mr = require("mason-registry"); local pkgs = { "pyright", "vtsls", "vue-language-server", "html-lsp", "css-lsp", "tailwindcss-language-server", "json-lsp", "lua-language-server", "clangd", "neocmakelsp" }; local missing = {}; for _, n in ipairs(pkgs) do if not mr.is_installed(n) then table.insert(missing, n) end end; if #missing > 0 then vim.cmd("MasonInstall " .. table.concat(missing, " ")) end' +qa
 }
 
 main() {

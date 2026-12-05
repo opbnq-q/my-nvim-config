@@ -5,7 +5,7 @@
 Подсветка синтаксиса автоматически включается на событии `FileType` через `vim.treesitter.start`.
 
 Настроенные парсеры:
-`c`, `cpp`, `lua`, `vim`, `vimdoc`, `python`, `javascript`, `typescript`, `html`, `css`, `markdown`, `markdown_inline`, `cmake`.
+`c`, `cpp`, `lua`, `vim`, `vimdoc`, `python`, `javascript`, `typescript`, `tsx`, `vue`, `html`, `css`, `scss`, `json`, `markdown`, `markdown_inline`, `cmake`.
 
 ### Полезные команды
 

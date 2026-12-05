@@ -42,4 +42,6 @@ opt.fillchars:append({
   foldinner = vim.fn.nr2char(0x25be),
   foldsep = " ",
   fold = " ",
+  stl = " ",
+  stlnc = " ",
 })
