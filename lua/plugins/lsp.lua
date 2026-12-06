@@ -77,6 +77,7 @@ return {
           "lua_ls",
           "clangd",
           "neocmake",
+          "texlab",
         },
       })
     end,

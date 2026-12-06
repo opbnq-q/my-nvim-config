@@ -13,6 +13,7 @@
 - `lua_ls` — Lua (с глобалом `vim`)
 - `clangd` — C / C++
 - `neocmake` — CMake (`CMakeLists.txt`, `*.cmake`)
+- `texlab` — LaTeX / BibTeX (`*.tex`, `*.bib`)
 
 ## Поддержка Vue 3 и Nuxt
 

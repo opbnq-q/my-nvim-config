@@ -17,6 +17,8 @@ return {
     opts = {
       backend = "kitty",
       processor = "magick_cli",
+      max_width_window_percentage = 100,
+      max_height_window_percentage = 95,
       integrations = {
         markdown = {
           enabled = true,

@@ -30,12 +30,12 @@
     - `R` → `rename`
 - **`nvim-treesitter/nvim-treesitter`** (`lua/plugins/treesitter.lua`, ветка `main`):
   - `lazy = false`, `build = ":TSUpdate"`.
-  - Парсеры: `c`, `cpp`, `lua`, `vim`, `vimdoc`, `python`, `javascript`, `typescript`, `tsx`, `vue`, `html`, `css`, `scss`, `json`, `markdown`, `markdown_inline`, `cmake`.
+  - Парсеры: `c`, `cpp`, `lua`, `vim`, `vimdoc`, `python`, `javascript`, `typescript`, `tsx`, `vue`, `html`, `css`, `scss`, `json`, `markdown`, `markdown_inline`, `cmake`, `latex`, `bibtex`.
   - Подсветка и сворачивание блоков кода (Treesitter `vim.treesitter.foldexpr`, затем LSP `vim.lsp.foldexpr`, затем `indent` + кликабельная `foldcolumn = "1"`) запускаются через автокоманды в `lua/config/autocmds.lua`.
 - **`williamboman/mason.nvim`, `williamboman/mason-lspconfig.nvim`, `neovim/nvim-lspconfig`** (`lua/plugins/lsp.lua`):
   - Настройка LSP через нативный API Neovim (`vim.lsp.config`) с пробросом `require("blink.cmp").get_lsp_capabilities()` в `vim.lsp.config("*", ...)`.
   - Для `lua_ls` объявлен глобал `vim`; `vtsls` настроен с `@vue/typescript-plugin` и `vue_ls` (гибридный режим для Vue 3 и Nuxt), `automatic_enable.exclude = { "ts_ls" }`.
-  - `ensure_installed`: `pyright`, `vtsls`, `vue_ls`, `html`, `cssls`, `tailwindcss`, `jsonls`, `lua_ls`, `clangd`, `neocmake`.
+  - `ensure_installed`: `pyright`, `vtsls`, `vue_ls`, `html`, `cssls`, `tailwindcss`, `jsonls`, `lua_ls`, `clangd`, `neocmake`, `texlab`.
 - **`saghen/blink.cmp`** (`lua/plugins/completion.lua`):
   - `version = "*"`, `keymap.preset = "super-tab"`, `appearance.use_nvim_cmp_as_default = true`, `nerd_font_variant = "mono"`.
   - Источники: `lsp`, `path`, `snippets`, `buffer`.
@@ -91,7 +91,8 @@
         ├── treesitter.lua      # nvim-treesitter
         ├── lsp.lua             # mason, mason-lspconfig, nvim-lspconfig
         ├── completion.lua      # blink.cmp
-        └── markdown.lua        # render-markdown.nvim, image.nvim
+        ├── markdown.lua        # render-markdown.nvim, image.nvim
+        └── tex.lua             # vimtex (LaTeX/TeX)
 ```
 
 ## Схема добавления плагинов

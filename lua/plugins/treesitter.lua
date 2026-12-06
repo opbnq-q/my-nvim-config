@@ -23,6 +23,8 @@ return {
         "markdown",
         "markdown_inline",
         "cmake",
+        "latex",
+        "bibtex",
       })
     end,
   },

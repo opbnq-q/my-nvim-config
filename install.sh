@@ -292,6 +292,8 @@ install_macos() {
   if ! check_treesitter_min_version; then missing_pkgs+=(tree-sitter-cli); fi
   if ! command -v rg >/dev/null 2>&1; then missing_pkgs+=(ripgrep); fi
   if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then missing_pkgs+=(imagemagick); fi
+  if ! command -v latexmk >/dev/null 2>&1 && ! command -v tectonic >/dev/null 2>&1; then missing_pkgs+=(tectonic); fi
+  if ! command -v pdftoppm >/dev/null 2>&1; then missing_pkgs+=(poppler); fi
 
   if [[ ${#missing_pkgs[@]} -eq 0 ]]; then
     printf "  %s✓%s All macOS packages already installed\n" "$C_GREEN" "$C_RESET"
@@ -307,17 +309,17 @@ install_linux() {
   fi
   if command -v apt-get >/dev/null 2>&1; then
     run_step "Updating apt index" run_priv apt-get update
-    run_step "Installing dependencies via apt" run_priv apt-get install -y git curl tar gzip unzip ripgrep imagemagick gcc g++ nodejs npm
+    run_step "Installing dependencies via apt" run_priv apt-get install -y git curl tar gzip unzip ripgrep imagemagick gcc g++ nodejs npm latexmk texlive-latex-base poppler-utils
   elif command -v pacman >/dev/null 2>&1; then
-    run_step "Installing dependencies via pacman" run_priv pacman -Sy --needed --noconfirm neovim git curl tar gzip unzip ripgrep imagemagick tree-sitter-cli gcc nodejs npm
+    run_step "Installing dependencies via pacman" run_priv pacman -Sy --needed --noconfirm neovim git curl tar gzip unzip ripgrep imagemagick tree-sitter-cli gcc nodejs npm tectonic poppler
   elif command -v dnf >/dev/null 2>&1; then
-    run_step "Installing dependencies via dnf" run_priv dnf install -y neovim git curl tar gzip unzip ripgrep ImageMagick gcc gcc-c++ nodejs npm
+    run_step "Installing dependencies via dnf" run_priv dnf install -y neovim git curl tar gzip unzip ripgrep ImageMagick gcc gcc-c++ nodejs npm texlive-latexmk texlive-scheme-basic poppler-utils
   elif command -v zypper >/dev/null 2>&1; then
-    run_step "Installing dependencies via zypper" run_priv zypper --non-interactive install neovim git curl tar gzip unzip ripgrep ImageMagick gcc gcc-c++ nodejs npm
+    run_step "Installing dependencies via zypper" run_priv zypper --non-interactive install neovim git curl tar gzip unzip ripgrep ImageMagick gcc gcc-c++ nodejs npm texlive-latexmk texlive-scheme-basic poppler-tools
   elif command -v apk >/dev/null 2>&1; then
-    run_step "Installing dependencies via apk" run_priv apk add --no-cache neovim git curl tar gzip unzip ripgrep imagemagick build-base nodejs npm
+    run_step "Installing dependencies via apk" run_priv apk add --no-cache neovim git curl tar gzip unzip ripgrep imagemagick build-base nodejs npm texmf-dist-latex poppler-utils
   elif command -v xbps-install >/dev/null 2>&1; then
-    run_step "Installing dependencies via xbps" run_priv xbps-install -Sy neovim git curl tar gzip unzip ripgrep ImageMagick gcc nodejs
+    run_step "Installing dependencies via xbps" run_priv xbps-install -Sy neovim git curl tar gzip unzip ripgrep ImageMagick gcc nodejs texlive-bin poppler-utils
   else
     printf "  %s!%s Unknown distro package manager, verifying required tools...\n" "$C_YELLOW" "$C_RESET"
   fi

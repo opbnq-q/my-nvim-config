@@ -29,8 +29,11 @@ local function apply_win_folding(win, buf)
     return
   end
 
-  if vim.api.nvim_win_get_config(win).relative == "" and vim.wo[win].statusline == "%#Normal#%=" then
-    vim.wo[win].statusline = ""
+  if vim.api.nvim_win_get_config(win).relative == "" then
+    local stl = vim.wo[win].statusline
+    if stl == "%#Normal#%=" or (ft ~= "tex" and ft ~= "plaintex" and stl:find("_nvim_tex_preview", 1, true)) then
+      vim.wo[win].statusline = ""
+    end
   end
 
   if vim.api.nvim_buf_line_count(buf) > 2500 then
@@ -64,7 +67,8 @@ local ts_group = vim.api.nvim_create_augroup("treesitter_start", { clear = true 
 vim.api.nvim_create_autocmd("FileType", {
   group = ts_group,
   callback = function(args)
-    if vim.bo[args.buf].buftype == "" then
+    local ft = vim.bo[args.buf].filetype
+    if vim.bo[args.buf].buftype == "" and ft ~= "tex" and ft ~= "plaintex" then
       pcall(vim.treesitter.start, args.buf)
     end
     for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
